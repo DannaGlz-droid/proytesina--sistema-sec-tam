@@ -50,7 +50,7 @@ it('stores residence and death districts independently', function (): void {
         ->and((new DeathsExport())->map($death)[9])->toBe($deathDistrict->display_name);
 });
 
-it('returns optional CIE details for the expandable cause row', function (): void {
+it('returns and searches the optional CIE cause details', function (): void {
     $district = District::create(['name' => 'I - Victoria']);
     $municipality = Municipality::create(['name' => 'Victoria', 'district_id' => $district->id]);
     $location = DeathLocation::create(['name' => 'Hospital']);
@@ -89,6 +89,19 @@ it('returns optional CIE details for the expandable cause row', function (): voi
     $response->assertOk()
         ->assertJsonPath('data.0.cie_cause_code', 'V099')
         ->assertJsonPath('data.0.cie_cause_description', 'PEATÓN LESIONADO EN ACCIDENTE DE TRANSPORTE NO ESPECIFICADO');
+
+    foreach (['V099', 'TRANSPORTE NO ESPECIFICADO', DeathCause::ALLOWED_NAMES[0]] as $searchValue) {
+        $this->actingAs($administrator)
+            ->postJson(route('statistic.datatable'), [
+                'draw' => 1,
+                'start' => 0,
+                'length' => 10,
+                'search' => ['value' => $searchValue],
+            ])
+            ->assertOk()
+            ->assertJsonPath('recordsFiltered', 1)
+            ->assertJsonPath('data.0.gov_folio', '987654321');
+    }
 });
 
 it('recognizes common jurisdiction labels from the death spreadsheet', function (): void {

@@ -85,6 +85,7 @@ class ImportDifferenceController extends Controller
     {
         $perPage = min(max((int) $request->query('per_page', 4), 1), 10);
         $search = trim((string) $request->query('search', ''));
+        $searchTerms = preg_split('/\s+/u', $search, -1, PREG_SPLIT_NO_EMPTY) ?: [];
         $status = (string) $request->query('status', 'pending');
         $allowedStatuses = ['pending', 'resolved', 'applied', 'kept', 'mixed', 'all'];
         $status = in_array($status, $allowedStatuses, true) ? $status : 'pending';
@@ -94,12 +95,17 @@ class ImportDifferenceController extends Controller
             ->where('import_id', $importId)
             ->when($status === 'resolved', fn ($builder) => $builder->whereIn('status', ['applied', 'kept', 'mixed']))
             ->when(! in_array($status, ['all', 'resolved'], true), fn ($builder) => $builder->where('status', $status))
-            ->when($search !== '', function ($builder) use ($search) {
-                $term = '%'.$search.'%';
-                $builder->where(function ($nested) use ($term) {
-                    $nested->where('gov_folio', 'like', $term)
-                        ->orWhere('previous_values', 'like', $term)
-                        ->orWhere('proposed_values', 'like', $term);
+            ->when($searchTerms !== [], function ($builder) use ($searchTerms) {
+                $builder->where(function ($searchQuery) use ($searchTerms) {
+                    foreach ($searchTerms as $searchTerm) {
+                        $term = '%'.mb_strtolower($searchTerm, 'UTF-8').'%';
+
+                        $searchQuery->where(function ($termQuery) use ($term) {
+                            $termQuery->whereRaw('LOWER(gov_folio) LIKE ?', [$term])
+                                ->orWhereRaw('LOWER(CAST(previous_values AS CHAR)) LIKE ?', [$term])
+                                ->orWhereRaw('LOWER(CAST(proposed_values AS CHAR)) LIKE ?', [$term]);
+                        });
+                    }
                 });
             })
             ->orderByRaw("case when status = 'pending' then 0 else 1 end")

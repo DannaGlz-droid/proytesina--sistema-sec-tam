@@ -3767,12 +3767,12 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
 @media (min-width: 901px) {
     .statistics-import-differences-page .import-differences-controls {
         display: grid !important;
-        grid-template-columns: minmax(0, 1fr) minmax(16rem, 18rem) max-content;
+        grid-template-columns: minmax(0, 1fr) minmax(20rem, 26rem) max-content;
         gap: .75rem !important;
     }
 
     .statistics-import-differences-page.is-focus-view .import-differences-controls {
-        grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
+        grid-template-columns: minmax(0, 1fr) minmax(20rem, 26rem);
     }
 
     .statistics-import-differences-page .import-differences-controls .import-differences-file-context {
@@ -5174,10 +5174,14 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
 }
 
 .statistics-import-differences-page .import-difference-compact-actions .ui-button:not(:disabled):hover {
-    border-color: var(--ui-primary, #760b35);
-    background: #fff8fb;
-    color: var(--ui-primary, #760b35);
-    box-shadow: 0 0 0 2px rgba(118, 11, 53, .06);
+    border-color: #94a3b8;
+    background: #f8fafc;
+    color: var(--failed-ink, #0f2744);
+    box-shadow: 0 0 0 2px rgba(100, 116, 139, .07);
+}
+
+.statistics-import-differences-page .import-difference-compact-actions .ui-button:not(:disabled):focus-visible {
+    outline-color: var(--ui-text-muted, #64748b);
 }
 
 .statistics-import-differences-page .import-difference-compact-actions .ui-button:not(:disabled):active {
@@ -5620,9 +5624,9 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
 }
 
 .statistics-import-differences-page.is-compact-review .import-difference-compact-decision .ui-button:hover:not(:disabled) {
-    border-color: var(--ui-primary, #760b35);
-    background: #fff8fb;
-    color: var(--ui-primary, #760b35);
+    border-color: #94a3b8;
+    background: #f8fafc;
+    color: var(--failed-ink, #0f2744);
 }
 
 .statistics-import-differences-page.is-compact-review .import-difference-compact-decision .ui-button:active:not(:disabled) {
@@ -6438,54 +6442,73 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
 }
 
 /* Optimized review: progressive disclosure without losing the original card language. */
-.statistics-import-differences-page.is-compact-review .import-difference-bulk-bar {
+.statistics-import-differences-page.is-compact-review .import-difference-bulk-tab-action {
     display: flex;
-    width: 100%;
-    max-width: 72rem;
-    min-height: 3.75rem;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    margin: 0 auto .7rem;
-    border: 1px solid var(--ui-border-soft, #d9e1ea);
-    border-radius: .6rem;
-    background: var(--ui-surface, #fff);
-    padding: .65rem .8rem;
-}
-
-.statistics-import-differences-page.is-compact-review .import-difference-bulk-bar.is-preparing {
-    border-color: var(--ui-border-strong, #cbd5e1);
-    background: var(--ui-surface-section, #f3f4f6);
-}
-
-.statistics-import-differences-page.is-compact-review .import-difference-bulk-copy {
-    display: grid;
     min-width: 0;
-    gap: .12rem;
-}
-
-.statistics-import-differences-page.is-compact-review .import-difference-bulk-copy strong {
-    color: var(--ui-text, #0f2744);
-    font-size: .78rem;
-    font-weight: 650;
-}
-
-.statistics-import-differences-page.is-compact-review .import-difference-bulk-copy span {
-    color: var(--ui-text-muted, #64748b);
-    font-size: .68rem;
-    line-height: 1.35;
-}
-
-.statistics-import-differences-page.is-compact-review .import-difference-bulk-actions {
-    display: flex;
-    flex: none;
     align-items: center;
+    align-self: center;
     gap: .5rem;
+    margin-left: auto;
 }
 
-.statistics-import-differences-page.is-compact-review .import-difference-bulk-bar .ui-button {
-    min-height: 2.25rem;
+.statistics-import-differences-page.is-compact-review .import-difference-bulk-tab-action[hidden] {
+    display: none;
+}
+
+.users-management-page.statistics-import-differences-page.is-compact-review .users-table-card > nav.import-differences-tabs.is-bulk-prepared {
+    position: sticky;
+    z-index: 20;
+    top: 0;
+    background: var(--ui-surface, #fff);
+    transition: box-shadow 150ms ease;
+}
+
+.users-management-page.statistics-import-differences-page.is-compact-review .users-table-card > nav.import-differences-tabs.is-bulk-prepared.is-stuck {
+    box-shadow: 0 4px 10px rgba(61, 42, 50, .08);
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-bulk-tab-action .ui-button {
+    min-height: 2rem;
+    gap: .4rem;
+    padding: .35rem .7rem;
+    font-size: .7rem;
     white-space: nowrap;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-bulk-tab-action .ui-button--secondary {
+    border-color: var(--ui-border-strong, #cbd5e1);
+    background: var(--ui-surface, #fff);
+    color: var(--ui-text, #0f2744);
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-bulk-tab-action .ui-button--secondary:hover:not(:disabled) {
+    border-color: var(--ui-border-interactive, #94a3b8);
+    background: var(--ui-surface-soft, #f8fafc);
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-bulk-count {
+    display: inline-flex;
+    min-width: 1.25rem;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    background: #eef1f5;
+    padding: .08rem .34rem;
+    color: #536279;
+    font-size: .64rem;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.25;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-bulk-exception {
+    color: var(--ui-text-secondary, #526278);
+    font-size: .68rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-bulk-exception-short {
+    display: none;
 }
 
 .statistics-import-differences-page.is-compact-review .import-difference-accordion {
@@ -6612,9 +6635,10 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
 }
 
 .statistics-import-differences-page.is-compact-review .import-difference-plain-value.is-prepared {
-    outline: 1px solid var(--ui-border-strong, #cbd5e1);
+    outline: 1px solid #b8c4d2;
     outline-offset: -1px;
-    background: var(--ui-surface-section, #f3f4f6);
+    background: #fbfcfe;
+    color: var(--failed-ink, #0f2744);
 }
 
 .statistics-import-differences-page.is-compact-review .import-difference-prepared-indicator {
@@ -6623,10 +6647,21 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
 }
 
 .statistics-import-differences-page.is-compact-review .import-difference-compact-actions .ui-button.is-prepared {
-    border-color: var(--ui-border-strong, #cbd5e1);
-    background: var(--ui-surface-section, #f3f4f6);
-    color: var(--ui-text, #0f2744);
-    box-shadow: inset 0 0 0 1px var(--ui-border-strong, #cbd5e1);
+    border-color: #aebccc;
+    background: #fbfcfe;
+    color: #344054;
+    font-weight: 650;
+    box-shadow: none;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-compact-actions .ui-button.is-prepared:hover:not(:disabled) {
+    border-color: #8291a5;
+    background: #f7f9fc;
+    color: var(--failed-ink, #0f2744);
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-compact-actions .ui-button.is-prepared:focus-visible {
+    outline-color: var(--ui-text-muted, #64748b);
 }
 
 .statistics-import-differences-page.is-compact-review .import-difference-accordion-record.is-active .import-difference-accordion-summary small {
@@ -6698,18 +6733,20 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
 }
 
 @media (max-width: 639px) {
-    .statistics-import-differences-page.is-compact-review .import-difference-bulk-bar {
-        align-items: stretch;
-        flex-direction: column;
+    .statistics-import-differences-page.is-compact-review .import-difference-bulk-tab-action .ui-button {
+        padding-inline: .55rem;
     }
 
-    .statistics-import-differences-page.is-compact-review .import-difference-bulk-actions,
-    .statistics-import-differences-page.is-compact-review .import-difference-bulk-bar .ui-button {
-        width: 100%;
+    .statistics-import-differences-page.is-compact-review .import-difference-bulk-exception-wide {
+        display: none;
     }
 
-    .statistics-import-differences-page.is-compact-review .import-difference-bulk-actions .ui-button {
-        flex: 1;
+    .statistics-import-differences-page.is-compact-review .import-difference-bulk-exception-short {
+        display: inline;
+    }
+
+    .statistics-import-differences-page.is-compact-review .import-difference-bulk-cancel span {
+        display: none;
     }
 
     .statistics-import-differences-page.is-compact-review .import-difference-accordion-trigger {
@@ -6724,4 +6761,181 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
     .statistics-import-differences-page.is-compact-review .import-difference-accordion-detail {
         transition-duration: .01ms !important;
     }
+}
+
+/* Compact review keeps the final accordion geometry and the system shimmer. */
+.statistics-import-differences-page.is-compact-review .import-differences-list-skeleton {
+    display: grid;
+    width: 100%;
+    max-width: 72rem;
+    gap: .65rem;
+    margin-inline: auto;
+}
+
+.statistics-import-differences-page .import-differences-tab span[hidden] {
+    display: none !important;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-row-skeleton {
+    overflow: hidden;
+    border: 1px solid var(--failed-line, #d9e1ea);
+    border-radius: .6rem;
+    background: var(--ui-surface, #fff);
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-row-skeleton[hidden] {
+    display: none !important;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-row-skeleton-trigger {
+    display: flex;
+    min-height: 3.55rem;
+    align-items: center;
+    background: var(--ui-surface, #fff);
+    padding: .72rem 1rem;
+}
+
+/* Empty differences use the same two-surface treatment as failed imports:
+   a quiet list background around a white message panel. */
+.statistics-import-differences-page .import-differences-list:has(.import-differences-empty) {
+    gap: 0;
+    padding: 1rem;
+    background: #fafafa;
+}
+
+.statistics-import-differences-page.is-compact-review
+    .import-differences-list:not(.hidden):has(.import-differences-empty) {
+    padding: 1rem;
+}
+
+.statistics-import-differences-page .import-differences-empty {
+    min-height: 13rem;
+    background: var(--ui-surface, #fff);
+}
+
+/* A filtered list with no matches follows the shared table-search pattern:
+   one continuous white result surface, without the empty-collection frame. */
+.statistics-import-differences-page
+    .import-differences-list:has(.import-differences-empty.users-table-state--no-results),
+.statistics-import-differences-page.is-compact-review
+    .import-differences-list:not(.hidden):has(.import-differences-empty.users-table-state--no-results) {
+    padding: 0;
+    background: var(--ui-surface, #fff);
+}
+
+@media (max-width: 639px) {
+    .statistics-import-differences-page .import-differences-list:has(.import-differences-empty),
+    .statistics-import-differences-page.is-compact-review
+        .import-differences-list:not(.hidden):has(.import-differences-empty) {
+        padding: .75rem;
+    }
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-row-skeleton.is-active .import-difference-row-skeleton-trigger {
+    border-bottom: 1px solid var(--failed-line, #d9e1ea);
+    background: var(--ui-surface, #fff);
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-skeleton-bar {
+    display: block;
+    width: 100%;
+    height: 1.75rem;
+    border-radius: 6px;
+    background: linear-gradient(90deg, #eef2f6 25%, #f8fafc 45%, #eef2f6 65%);
+    background-size: 240% 100%;
+    animation: usersSkeletonPulse 1.15s ease-in-out infinite;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-skeleton-heading {
+    width: 100%;
+    max-width: 26rem;
+    flex: 0 1 38%;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-row-skeleton-detail {
+    background: var(--ui-surface, #fff);
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-skeleton-section {
+    border-bottom: 1px solid var(--failed-line, #d9e1ea);
+    padding: .75rem 1rem;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-skeleton-wide {
+    width: 62%;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-skeleton-pair,
+.statistics-import-differences-page.is-compact-review .import-difference-skeleton-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+    border-bottom: 1px solid var(--failed-line, #d9e1ea);
+    padding: .75rem 1rem;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-skeleton-actions {
+    justify-items: center;
+    border-bottom: 0;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-skeleton-actions .import-difference-skeleton-bar {
+    width: min(9rem, 58%);
+}
+
+@media (max-width: 760px) {
+    .statistics-import-differences-page.is-compact-review .import-difference-skeleton-heading {
+        max-width: 65%;
+        flex-basis: 65%;
+    }
+
+    .statistics-import-differences-page.is-compact-review .import-difference-skeleton-pair {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .statistics-import-differences-page.is-compact-review .import-difference-skeleton-bar {
+        animation: none;
+    }
+}
+
+/* Record-level state cue: the header communicates whether a decision is
+   prepared or already resolved; the comparison cells still identify the side. */
+.statistics-import-differences-page.is-compact-review
+    .import-difference-accordion-record.has-prepared-decision
+    > .import-difference-accordion-trigger {
+    background: var(--ui-surface, #fff);
+    box-shadow: none;
+}
+
+.statistics-import-differences-page.is-compact-review
+    .import-difference-accordion-record.has-prepared-decision
+    > .import-difference-accordion-trigger:hover {
+    background: var(--ui-surface-soft, #f8fafc);
+}
+
+.statistics-import-differences-page.is-compact-review
+    .import-difference-accordion-record.has-prepared-decision.is-active
+    > .import-difference-accordion-trigger {
+    background: #f3f6f9;
+}
+
+.statistics-import-differences-page.is-compact-review
+    .import-difference-accordion-record.import-difference-card--resolved
+    > .import-difference-accordion-trigger {
+    background: var(--ui-surface, #fff);
+    box-shadow: none;
+}
+
+.statistics-import-differences-page.is-compact-review
+    .import-difference-accordion-record.import-difference-card--resolved
+    > .import-difference-accordion-trigger:hover {
+    background: #f6faf7;
+}
+
+.statistics-import-differences-page.is-compact-review
+    .import-difference-accordion-record.import-difference-card--resolved.is-active
+    > .import-difference-accordion-trigger {
+    background: #f2f8f4;
 }

@@ -289,29 +289,44 @@ document.addEventListener('DOMContentLoaded', function () {
             return escapeDeathCell(category);
         }
 
-        return `<button type="button" class="statistics-cause-toggle" aria-expanded="false" aria-label="Ver detalle de la causa ${escapeDeathCell(category)}">
-            <span>${escapeDeathCell(category)}</span>
-            <i class="fas fa-chevron-down" aria-hidden="true"></i>
-        </button>`;
+        const code = row.cie_cause_code
+            ? `<span class="statistics-cause-code">${escapeDeathCell(row.cie_cause_code)}</span>`
+            : '';
+        const description = formatDeathCauseDescription(row.cie_cause_description);
+
+        if (!description) {
+            return `<div class="statistics-cause-static">
+                <span class="statistics-cause-toggle__category">${escapeDeathCell(category)}</span>
+                ${code}
+            </div>`;
+        }
+
+        const interactiveCode = row.cie_cause_code
+            ? escapeDeathCell(row.cie_cause_code)
+            : 'Ver detalle';
+
+        return `<div class="statistics-cause">
+            <span class="statistics-cause-toggle__category">${escapeDeathCell(category)}</span>
+            <button type="button" class="statistics-cause-toggle" aria-expanded="false" aria-haspopup="dialog" aria-label="Ver causa específica de ${escapeDeathCell(category)}" title="Ver causa específica">
+                <span>${interactiveCode}</span>
+                <i class="fas fa-info-circle" aria-hidden="true"></i>
+            </button>
+            <div class="statistics-cause-popover hidden" role="dialog" aria-label="Causa específica de ${escapeDeathCell(category)}">
+                <div class="statistics-cause-popover__header">Causa específica</div>
+                <p>${escapeDeathCell(description)}</p>
+            </div>
+        </div>`;
     }
 
-    function renderDeathCauseDetail(row) {
-        const code = row.cie_cause_code
-            ? `<div class="statistics-cause-detail__field statistics-cause-detail__field--code"><dt>Código CIE</dt><dd>${escapeDeathCell(row.cie_cause_code)}</dd></div>`
-            : '';
-        const description = row.cie_cause_description
-            ? `<div class="statistics-cause-detail__field"><dt>Causa específica</dt><dd>${escapeDeathCell(row.cie_cause_description)}</dd></div>`
-            : '';
+    function formatDeathCauseDescription(value) {
+        const description = String(value || '').trim();
+        if (!description) return '';
 
-        return `<section class="statistics-cause-detail" aria-label="Detalle de causa">
-            <div class="statistics-cause-detail__heading">
-                <span>Detalle de causa</span>
-                <button type="button" class="statistics-cause-detail__close" data-close-cause-detail aria-label="Cerrar detalle de causa">
-                    <i class="fas fa-times" aria-hidden="true"></i>
-                </button>
-            </div>
-            <dl>${code}${description}</dl>
-        </section>`;
+        const upper = description.toLocaleUpperCase('es-MX');
+        const lower = description.toLocaleLowerCase('es-MX');
+        if (description !== upper || description === lower) return description;
+
+        return lower.charAt(0).toLocaleUpperCase('es-MX') + lower.slice(1);
     }
 
     function buildDeathImportErrorMessage(rawMessage) {
@@ -1154,6 +1169,7 @@ document.addEventListener('DOMContentLoaded', function () {
         },
         drawCallback: function(settings) {
             if (typeof closeDeathActionMenus === 'function') closeDeathActionMenus();
+            if (typeof closeDeathCausePopover === 'function') closeDeathCausePopover();
             const tableInfo = this.api().page.info();
             if (tableInfo.recordsDisplay === 0) {
                 const stateRow = document.querySelector('#deaths-table tbody tr');
@@ -1359,47 +1375,30 @@ document.addEventListener('DOMContentLoaded', function () {
         document.getElementById('limpiarFiltros')?.click();
     });
 
-    function closeDeathCauseDetails(exceptRow = null) {
-        $('#deaths-table tbody tr.is-cause-expanded').each(function() {
-            if (exceptRow && this === exceptRow) return;
-            const dataRow = window.deathsTable.row(this);
-            if (dataRow.child.isShown()) dataRow.child.hide();
-            $(this).removeClass('is-cause-expanded')
-                .find('.statistics-cause-toggle')
-                .attr('aria-expanded', 'false');
-        });
+    var deathCausePopoverController = null;
+
+    function initializeDeathCausePopover() {
+        if (deathCausePopoverController) return deathCausePopoverController;
+
+        deathCausePopoverController = window.AppDataTable?.initRowActions({
+            table: document.getElementById('deaths-table'),
+            triggerSelector: '.statistics-cause-toggle',
+            actionsSelector: '.statistics-cause',
+            menuSelector: '.statistics-cause-popover',
+            spacing: 8,
+            horizontalAlign: 'start',
+        }) || null;
+
+        return deathCausePopoverController;
     }
 
-    $('#deaths-table tbody').on('click', '.statistics-cause-toggle', function(event) {
-        event.preventDefault();
-        event.stopPropagation();
+    if (!initializeDeathCausePopover()) {
+        window.addEventListener('app:data-table-ready', initializeDeathCausePopover, { once: true });
+    }
 
-        const button = $(this);
-        const tableRow = button.closest('tr');
-        const dataRow = window.deathsTable.row(tableRow);
-        const wasExpanded = button.attr('aria-expanded') === 'true';
-
-        closeDeathCauseDetails(tableRow[0]);
-        if (wasExpanded) {
-            dataRow.child.hide();
-            tableRow.removeClass('is-cause-expanded');
-            button.attr('aria-expanded', 'false').trigger('focus');
-            return;
-        }
-
-        dataRow.child(renderDeathCauseDetail(dataRow.data()), 'statistics-cause-detail-row').show();
-        tableRow.addClass('is-cause-expanded');
-        button.attr('aria-expanded', 'true');
-    });
-
-    $('#deaths-table tbody').on('click', '[data-close-cause-detail]', function() {
-        const tableRow = $(this).closest('tr').prev('tr.is-cause-expanded');
-        if (!tableRow.length) return;
-        const toggle = tableRow.find('.statistics-cause-toggle');
-        window.deathsTable.row(tableRow).child.hide();
-        tableRow.removeClass('is-cause-expanded');
-        toggle.attr('aria-expanded', 'false').trigger('focus');
-    });
+    function closeDeathCausePopover() {
+        deathCausePopoverController?.close();
+    }
 
     var deathRowActionsController = null;
 

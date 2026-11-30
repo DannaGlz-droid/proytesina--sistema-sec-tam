@@ -54,7 +54,7 @@
                             <span class="import-differences-file-name-extension">{{ $importFileExtension }}</span>
                         </strong>
                         @if ($isPreview ?? false)
-                            <small class="import-differences-preview-note"><i class="fas fa-eye" aria-hidden="true"></i> Vista previa · decisiones deshabilitadas</small>
+                            <small class="import-differences-preview-note"><i class="fas fa-eye" aria-hidden="true"></i> Vista previa · los cambios no se guardan</small>
                         @endif
                     </div>
                 </div>
@@ -72,28 +72,57 @@
                     label-id="per-page-import-differences-label"
                     menu-id="per-page-import-differences-menu"
                     :options="[4, 6, 10]"
-                    :selected="10"
+                    :selected="6"
                 />
             </x-ui.data-table.toolbar>
 
             <nav class="import-differences-tabs" aria-label="Estado de las diferencias">
                 <button type="button" class="import-differences-tab is-active" data-difference-status="pending" aria-pressed="true">
-                    Pendientes <span id="difference-count-pending">0</span>
+                    Pendientes <span id="difference-count-pending" hidden></span>
                 </button>
                 <button type="button" class="import-differences-tab" data-difference-status="resolved" aria-pressed="false">
-                    Resueltas <span id="difference-count-resolved">0</span>
+                    Resueltas <span id="difference-count-resolved" hidden></span>
                 </button>
+                <div id="import-difference-bulk-tab-action" class="import-difference-bulk-tab-action" hidden></div>
             </nav>
 
             <section id="differences-loading" class="import-differences-state" role="status">
                 <div class="import-differences-loading-grid" aria-hidden="true">
-                    @for ($card = 0; $card < 2; $card++)
-                        <article class="import-difference-skeleton">
-                            <div class="users-table-skeleton"><div></div></div>
-                            <div class="users-table-skeleton"><div></div><div></div></div>
-                            <div class="users-table-skeleton"><div></div></div>
-                        </article>
-                    @endfor
+                    @if ($isCompactReview)
+                        <div class="import-differences-list-skeleton">
+                            @for ($row = 0; $row < 10; $row++)
+                                <article class="import-difference-row-skeleton {{ $row === 0 ? 'is-active' : '' }}" data-difference-loading-row>
+                                    <div class="import-difference-row-skeleton-trigger">
+                                        <span class="import-difference-skeleton-bar import-difference-skeleton-heading"></span>
+                                    </div>
+
+                                    @if ($row === 0)
+                                        <div class="import-difference-row-skeleton-detail">
+                                            <div class="import-difference-skeleton-section">
+                                                <span class="import-difference-skeleton-bar import-difference-skeleton-wide"></span>
+                                            </div>
+                                            <div class="import-difference-skeleton-pair">
+                                                <span class="import-difference-skeleton-bar"></span>
+                                                <span class="import-difference-skeleton-bar"></span>
+                                            </div>
+                                            <div class="import-difference-skeleton-actions">
+                                                <span class="import-difference-skeleton-bar"></span>
+                                                <span class="import-difference-skeleton-bar"></span>
+                                            </div>
+                                        </div>
+                                    @endif
+                                </article>
+                            @endfor
+                        </div>
+                    @else
+                        @for ($card = 0; $card < 2; $card++)
+                            <article class="import-difference-skeleton">
+                                <div class="users-table-skeleton"><div></div></div>
+                                <div class="users-table-skeleton"><div></div><div></div></div>
+                                <div class="users-table-skeleton"><div></div></div>
+                            </article>
+                        @endfor
+                    @endif
                 </div>
                 <span class="sr-only">Cargando diferencias</span>
             </section>
@@ -102,8 +131,8 @@
 
             <x-ui.data-table.footer
                 class="users-table-footer failed-imports-footer import-differences-footer"
-                info-id="differences-info"
-                pagination-id="differences-pagination"
+                info-id="dt-info"
+                pagination-id="dt-pagination"
                 initial-text="Preparando diferencias"
             />
         </x-ui.data-table.panel>
@@ -120,14 +149,19 @@
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
     const list = document.getElementById('differences-list');
     const loading = document.getElementById('differences-loading');
-    const info = document.getElementById('differences-info');
-    const pagination = document.getElementById('differences-pagination');
+    const info = document.getElementById('dt-info');
+    const pagination = document.getElementById('dt-pagination');
     const searchInput = document.getElementById('search-import-differences');
     const clearSearch = document.getElementById('clear-import-differences-search');
     const perPageSelect = document.getElementById('per-page-import-differences');
+    const perPageButton = document.getElementById('per-page-import-differences-button');
+    const perPageLabel = document.getElementById('per-page-import-differences-label');
+    const perPageMenu = document.getElementById('per-page-import-differences-menu');
+    const differencesTabs = document.querySelector('.import-differences-tabs');
+    const bulkTabAction = document.getElementById('import-difference-bulk-tab-action');
     let currentStatus = 'pending';
     let currentPage = 1;
-    let searchTimer = null;
+    let searchController = null;
     let activeRequest = null;
     let shouldScrollToReview = false;
     let undoCountdownTimer = null;
@@ -137,6 +171,8 @@
     let bulkDefaultDecision = null;
     let bulkDecisionOverrides = new Map();
     let bulkSaving = false;
+    let bulkStickyFrame = null;
+    let pageSizeController = null;
 
     const escapeHtml = value => String(value ?? '')
         .replaceAll('&', '&amp;')
@@ -155,21 +191,19 @@
     };
 
     const statusLabel = status => ({
-        applied: 'Se usó el archivo',
-        kept: 'Se conservó el registro actual',
+        applied: 'Cambios aplicados',
+        kept: 'Registro conservado',
         mixed: 'Se combinaron valores',
     }[status] || 'Resuelta');
 
     const optimizedStatusLabel = status => ({
-        applied: 'Archivo importado',
-        kept: 'Registro actual',
+        applied: 'Cambios aplicados',
+        kept: 'Registro conservado',
         mixed: 'Valores combinados',
     }[status] || 'Resuelta');
 
-    const preparedDecisionFor = differenceId => {
-        if (!bulkDefaultDecision) return null;
-        return bulkDecisionOverrides.get(String(differenceId)) || bulkDefaultDecision;
-    };
+    const preparedDecisionFor = differenceId =>
+        bulkDecisionOverrides.get(String(differenceId)) || bulkDefaultDecision || null;
 
     const bulkDecisionCounts = () => {
         let applied = bulkDefaultDecision === 'apply' ? pendingDifferenceCount : 0;
@@ -187,6 +221,17 @@
         });
 
         return { applied: Math.max(0, applied), kept: Math.max(0, kept) };
+    };
+
+    const syncBulkStickyState = () => {
+        if (!differencesTabs || bulkStickyFrame !== null) return;
+
+        bulkStickyFrame = requestAnimationFrame(() => {
+            bulkStickyFrame = null;
+            const prepared = differencesTabs.classList.contains('is-bulk-prepared');
+            const stuck = prepared && differencesTabs.getBoundingClientRect().top <= 0;
+            differencesTabs.classList.toggle('is-stuck', stuck);
+        });
     };
 
     const resolvedDate = value => {
@@ -223,7 +268,7 @@
                 </div>
             </div>`).join('');
 
-        const disabled = isPreview ? 'disabled title="Las decisiones están deshabilitadas en la vista previa"' : '';
+        const disabled = isPreview ? 'title="Simulación local: esta decisión no se guardará"' : '';
         return `
             <article class="record-card import-difference-card is-pending" data-difference-id="${item.id}">
                 <header class="import-difference-compact-header">
@@ -265,7 +310,7 @@
 
         if (!field) return renderPendingCard(item);
 
-        const disabled = isPreview ? 'disabled title="Las decisiones est&aacute;n deshabilitadas en la vista previa"' : '';
+        const disabled = isPreview ? 'title="Simulaci&oacute;n local: esta decisi&oacute;n no se guardar&aacute;"' : '';
 
         return `
             <article class="record-card import-difference-card import-difference-hybrid-card is-pending" data-difference-id="${item.id}">
@@ -409,7 +454,7 @@
                     <strong>${escapeHtml(field.proposed)}</strong>
                 </div>
             </div>`).join('');
-        const disabled = isPreview ? 'disabled title="Las decisiones están deshabilitadas en la vista previa"' : '';
+        const disabled = isPreview ? 'title="Simulación local: esta decisión no se guardará"' : '';
 
         return `
             <article class="import-difference-compact-record" data-difference-id="${item.id}">
@@ -553,10 +598,8 @@
     function renderOptimizedAccordionDetail(item) {
         const isResolved = item.status !== 'pending';
         const preparedDecision = isResolved ? null : preparedDecisionFor(item.id);
-        const interactionDisabled = isPreview || bulkSaving;
-        const disabledTitle = isPreview
-            ? 'Las decisiones est&aacute;n deshabilitadas en la vista previa'
-            : 'Se est&aacute;n confirmando las decisiones';
+        const interactionDisabled = bulkSaving;
+        const disabledTitle = 'Se est&aacute;n confirmando las decisiones';
         const disabled = interactionDisabled ? `disabled title="${disabledTitle}"` : '';
         const meta = [item.resolved_by || '', resolvedDate(item.resolved_at)].filter(Boolean).join(' · ');
         const canUndo = isResolved && item.can_undo && item.undo_expires_at && new Date(item.undo_expires_at).getTime() > Date.now();
@@ -617,43 +660,79 @@
                 </footer>` : `
                 <footer class="import-difference-compact-actions">
                     <span aria-hidden="true"></span>
-                    <button type="button" class="ui-button ui-button--secondary ${preparedDecision === 'keep' ? 'is-prepared' : ''}" data-difference-decision="keep" aria-pressed="${preparedDecision === 'keep' ? 'true' : 'false'}" ${disabled}>Conservar actual</button>
+                    <button type="button" class="ui-button ui-button--secondary ${preparedDecision === 'keep' ? 'is-prepared' : ''}" data-difference-decision="keep" aria-pressed="${preparedDecision === 'keep' ? 'true' : 'false'}" ${disabled}>
+                        ${preparedDecision === 'keep' ? '<i class="far fa-circle-check" aria-hidden="true"></i>' : ''}
+                        Conservar actual
+                    </button>
                     <span aria-hidden="true"></span>
-                    <button type="button" class="ui-button ui-button--secondary ${preparedDecision === 'apply' ? 'is-prepared' : ''}" data-difference-decision="apply" aria-pressed="${preparedDecision === 'apply' ? 'true' : 'false'}" ${disabled}>Usar archivo</button>
+                    <button type="button" class="ui-button ui-button--secondary ${preparedDecision === 'apply' ? 'is-prepared' : ''}" data-difference-decision="apply" aria-pressed="${preparedDecision === 'apply' ? 'true' : 'false'}" ${disabled}>
+                        ${preparedDecision === 'apply' ? '<i class="far fa-circle-check" aria-hidden="true"></i>' : ''}
+                        Usar archivo
+                    </button>
                 </footer>`}`;
     }
 
-    function renderBulkControls() {
-        if (!isCompactReview || currentStatus !== 'pending' || pendingDifferenceCount < 1) return '';
+    function renderBulkTabAction() {
+        if (!bulkTabAction) return;
+
+        const visible = isCompactReview
+            && currentStatus === 'pending'
+            && pendingDifferenceCount > 0
+            && visibleRecords.length > 0;
+
+        const prepared = Boolean(visible && bulkDefaultDecision);
+        differencesTabs?.classList.toggle('is-bulk-prepared', prepared);
+        if (!prepared) differencesTabs?.classList.remove('is-stuck');
+        syncBulkStickyState();
+        bulkTabAction.hidden = !visible;
+        if (!visible) {
+            bulkTabAction.innerHTML = '';
+            return;
+        }
 
         if (!bulkDefaultDecision) {
-            return `
-                <section class="import-difference-bulk-bar" aria-label="Decisi&oacute;n r&aacute;pida">
-                    <div class="import-difference-bulk-copy">
-                        <strong>Decisi&oacute;n r&aacute;pida</strong>
-                        <span>Prepare los ${pendingDifferenceCount} pendientes con el archivo y cambie solo las excepciones.</span>
-                    </div>
-                    <button type="button" class="ui-button ui-button--secondary" data-start-bulk-decisions ${isPreview ? 'disabled title="Las decisiones est&aacute;n deshabilitadas en la vista previa"' : ''}>
-                        <i class="far fa-circle-check" aria-hidden="true"></i>
-                        Preparar ${pendingDifferenceCount} con archivo
-                    </button>
-                </section>`;
+            bulkTabAction.innerHTML = `<button
+                    type="button"
+                    class="ui-button ui-button--secondary"
+                    data-start-bulk-decisions
+                    aria-label="Usar el archivo importado en ${pendingDifferenceCount} ${pendingDifferenceCount === 1 ? 'registro pendiente' : 'registros pendientes'}; podrá cambiar las excepciones antes de confirmar"
+                    title="${isPreview ? 'Simulaci&oacute;n local: no se guardar&aacute;n cambios' : 'Podrá cambiar las excepciones antes de confirmar'}"
+                >
+                    <i class="far fa-file-lines" aria-hidden="true"></i>
+                    <span>Usar archivo</span>
+                    <span class="import-difference-bulk-count" aria-hidden="true">${pendingDifferenceCount}</span>
+                </button>`;
+            return;
         }
 
         const counts = bulkDecisionCounts();
-        return `
-            <section class="import-difference-bulk-bar is-preparing" aria-label="Decisiones preparadas" role="status">
-                <div class="import-difference-bulk-copy">
-                    <strong>${pendingDifferenceCount} decisiones preparadas</strong>
-                    <span>Archivo: ${counts.applied} &middot; Actual: ${counts.kept}. Revise las excepciones antes de confirmar.</span>
-                </div>
-                <div class="import-difference-bulk-actions">
-                    <button type="button" class="ui-button ui-button--secondary" data-cancel-bulk-decisions ${bulkSaving ? 'disabled' : ''}>Cancelar</button>
-                    <button type="button" class="ui-button ui-button--primary" data-confirm-bulk-decisions ${bulkSaving ? 'disabled' : ''}>
-                        ${bulkSaving ? '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Guardando&hellip;' : `Confirmar ${pendingDifferenceCount}`}
-                    </button>
-                </div>
-            </section>`;
+        bulkTabAction.innerHTML = `
+            ${counts.kept > 0 ? `
+                <span class="import-difference-bulk-exception" role="status">
+                    <span class="import-difference-bulk-exception-wide">${counts.kept} ${counts.kept === 1 ? 'conserva' : 'conservan'} el actual</span>
+                    <span class="import-difference-bulk-exception-short">${counts.kept} actual</span>
+                </span>` : ''}
+            <button
+                type="button"
+                class="ui-button ui-button--secondary import-difference-bulk-cancel"
+                data-cancel-bulk-decisions
+                title="Cancelar las decisiones preparadas"
+                aria-label="Cancelar las ${pendingDifferenceCount} decisiones preparadas"
+                ${bulkSaving ? 'disabled' : ''}
+            >
+                <i class="fas fa-xmark" aria-hidden="true"></i>
+                <span>Cancelar</span>
+            </button>
+            <button
+                type="button"
+                class="ui-button ui-button--primary"
+                data-confirm-bulk-decisions
+                title="Archivo: ${counts.applied} · Actual: ${counts.kept}"
+                aria-label="Confirmar ${pendingDifferenceCount} decisiones: ${counts.applied} con archivo y ${counts.kept} con el registro actual"
+                ${bulkSaving ? 'disabled' : ''}
+            >
+                ${bulkSaving ? '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Guardando&hellip;' : `Confirmar ${pendingDifferenceCount}`}
+            </button>`;
     }
 
     function renderOptimizedAccordion(records) {
@@ -671,7 +750,7 @@
             const detailId = `optimized-difference-detail-${item.id}`;
 
             return `
-                <article class="import-difference-accordion-record ${active ? 'is-active' : ''} ${item.status !== 'pending' ? 'import-difference-card--resolved' : 'is-pending'}" data-difference-id="${item.id}">
+                <article class="import-difference-accordion-record ${active ? 'is-active' : ''} ${item.status !== 'pending' ? 'import-difference-card--resolved' : 'is-pending'} ${preparedDecision ? 'has-prepared-decision' : ''}" data-difference-id="${item.id}">
                     <button
                         type="button"
                         class="import-difference-accordion-trigger"
@@ -689,7 +768,7 @@
                         <span class="import-difference-accordion-summary">
                             <span>${fieldSummary}</span>
                             ${item.status !== 'pending' ? `<small><i class="fas fa-circle-check" aria-hidden="true"></i>${escapeHtml(optimizedStatusLabel(item.status))}</small>` : ''}
-                            ${preparedDecision ? `<small class="is-prepared"><i class="far fa-circle-check" aria-hidden="true"></i>${preparedDecision === 'apply' ? 'Archivo' : 'Actual'}</small>` : ''}
+                            ${preparedDecision ? `<small class="is-prepared"><i class="far fa-circle-check" aria-hidden="true"></i>${preparedDecision === 'apply' ? 'Usar archivo' : 'Conservar actual'}</small>` : ''}
                         </span>
                         <i class="fas fa-chevron-down import-difference-accordion-chevron" aria-hidden="true"></i>
                     </button>
@@ -704,63 +783,152 @@
                 </article>`;
         }).join('');
 
-        const bulkControls = renderBulkControls();
-        const pendingPreparation = currentStatus === 'pending' && bulkDefaultDecision;
-
-        return `${pendingPreparation ? '' : bulkControls}<div class="import-difference-accordion" aria-label="${currentStatus === 'pending' ? 'Registros pendientes' : 'Registros resueltos'}">${items}</div>${pendingPreparation ? bulkControls : ''}`;
+        return `<div class="import-difference-accordion" aria-label="${currentStatus === 'pending' ? 'Registros pendientes' : 'Registros resueltos'}">${items}</div>`;
     }
 
     function rerenderOptimizedList(focusSelector = null) {
         if (!isCompactReview) return;
         list.innerHTML = renderOptimizedAccordion(visibleRecords);
+        renderBulkTabAction();
         startUndoCountdowns();
         if (focusSelector) {
-            requestAnimationFrame(() => list.querySelector(focusSelector)?.focus({ preventScroll: true }));
+            requestAnimationFrame(() => document.querySelector(focusSelector)?.focus({ preventScroll: true }));
         }
     }
 
-    function renderEmpty(total) {
-        const legacy = total === 0 && expectedDifferenceCount > 0;
-        list.innerHTML = `<div class="users-table-state users-table-state--empty import-differences-empty">
-            <i class="fas ${legacy ? 'fa-clock-rotate-left' : 'fa-check'}" aria-hidden="true"></i>
-            <strong>${legacy ? 'No hay detalle disponible' : (currentStatus === 'pending' ? 'No quedan diferencias pendientes' : 'Todavía no hay diferencias resueltas')}</strong>
-            <span>${legacy ? 'Esta carga se procesó antes de habilitar la comparación.' : (currentStatus === 'pending' ? 'Todas las diferencias ya fueron atendidas.' : 'Las decisiones tomadas aparecerán aquí.')}</span>
+    function renderEmpty(counts = {}) {
+        const searchTerm = searchInput?.value.trim() || '';
+        const hasSearch = searchTerm !== '';
+        const total = Number(counts.total) || 0;
+        const resolved = Number(counts.resolved) || 0;
+        const legacy = !hasSearch && total === 0 && expectedDifferenceCount > 0;
+
+        let kind = 'empty';
+        let icon = 'fa-table-list';
+        let title = 'No hay diferencias para revisar';
+        let message = 'Esta importación no contiene cambios que requieran una decisión.';
+        let action = '';
+
+        if (hasSearch) {
+            kind = 'no-results';
+            icon = 'fa-magnifying-glass';
+            title = 'No encontramos resultados';
+            message = 'Prueba con otra búsqueda.';
+            action = '<button class="users-table-state-action" type="button" data-clear-differences-empty-search>Limpiar búsqueda</button>';
+        } else if (legacy) {
+            icon = 'fa-clock-rotate-left';
+            title = 'No hay detalle disponible';
+            message = 'Esta carga se procesó antes de habilitar la comparación.';
+        } else if (currentStatus === 'pending' && resolved > 0) {
+            icon = 'fa-check';
+            title = 'No quedan diferencias pendientes';
+            message = 'Todas las diferencias ya fueron atendidas.';
+        } else if (currentStatus === 'resolved') {
+            icon = 'fa-clock-rotate-left';
+            title = 'Todavía no hay diferencias resueltas';
+            message = 'Las decisiones tomadas aparecerán aquí.';
+        }
+
+        list.innerHTML = `<div class="users-table-state users-table-state--${kind} import-differences-empty" role="status">
+            <i class="fas ${icon}" aria-hidden="true"></i>
+            <strong>${title}</strong>
+            <span>${message}</span>
+            ${action}
         </div>`;
     }
 
     function renderPagination(meta) {
         pagination.innerHTML = '';
-        if (!meta || meta.last_page < 1) return;
+        const total = Number(meta?.total) || 0;
+        if (!meta) return;
 
+        const activePage = Number(meta.current_page) || 1;
+        const totalPages = total > 0 ? (Number(meta.last_page) || 0) : 0;
         const navigation = document.createElement('div');
         navigation.className = 'fb-pagination';
         navigation.setAttribute('role', 'navigation');
         navigation.setAttribute('aria-label', 'Paginación de diferencias');
 
-        const previous = document.createElement('button');
-        previous.type = 'button'; previous.className = 'fb-page-btn fb-page-first'; previous.textContent = 'Anterior'; previous.disabled = meta.current_page <= 1;
-        previous.classList.toggle('fb-page-disabled', previous.disabled);
-        previous.addEventListener('click', () => { currentPage--; shouldScrollToReview = true; load(); });
+        const appendControl = (label, page, className, options = {}) => {
+            const control = document.createElement(options.active || options.disabled || options.ellipsis ? 'span' : 'button');
+            control.className = `fb-page-btn ${className}${options.active ? ' fb-page-active' : ''}${options.disabled ? ' fb-page-disabled' : ''}${options.ellipsis ? ' fb-page-ellipsis' : ''}`;
+            control.textContent = label;
 
-        const current = document.createElement('span');
-        current.className = 'fb-page-btn fb-page-num fb-page-active';
-        current.setAttribute('aria-current', 'page');
-        current.textContent = meta.current_page;
+            if (options.active) control.setAttribute('aria-current', 'page');
+            if (!options.active && !options.disabled && !options.ellipsis) {
+                control.type = 'button';
+                control.addEventListener('click', () => {
+                    currentPage = page;
+                    shouldScrollToReview = true;
+                    load({ showLoading: false });
+                });
+            }
 
-        const next = document.createElement('button');
-        next.type = 'button'; next.className = 'fb-page-btn fb-page-last'; next.textContent = 'Siguiente'; next.disabled = meta.current_page >= meta.last_page;
-        next.classList.toggle('fb-page-disabled', next.disabled);
-        next.addEventListener('click', () => { currentPage++; shouldScrollToReview = true; load(); });
+            navigation.append(control);
+        };
 
-        navigation.append(previous, current, next);
+        appendControl('Anterior', activePage - 1, 'fb-page-first', { disabled: activePage === 1 || totalPages === 0 });
+
+        const appendPage = page => appendControl(String(page), page, 'fb-page-num', { active: page === activePage });
+        const appendEllipsis = () => appendControl('...', null, 'fb-page-num', { ellipsis: true });
+        const compactMobilePagination = window.matchMedia('(max-width: 639px)').matches;
+
+        if (compactMobilePagination && totalPages > 5) {
+            if (activePage <= 3) {
+                for (let page = 1; page <= 3; page++) appendPage(page);
+                appendEllipsis();
+                appendPage(totalPages);
+            } else if (activePage >= totalPages - 2) {
+                appendPage(1);
+                appendEllipsis();
+                for (let page = totalPages - 2; page <= totalPages; page++) appendPage(page);
+            } else {
+                appendPage(1);
+                appendEllipsis();
+                appendPage(activePage);
+                appendEllipsis();
+                appendPage(totalPages);
+            }
+        } else if (totalPages <= 5) {
+            for (let page = 1; page <= totalPages; page++) appendPage(page);
+        } else if (activePage <= 3) {
+            for (let page = 1; page <= 5; page++) appendPage(page);
+            appendEllipsis();
+            appendPage(totalPages);
+        } else if (activePage >= totalPages - 2) {
+            appendPage(1);
+            appendEllipsis();
+            for (let page = totalPages - 4; page <= totalPages; page++) appendPage(page);
+        } else {
+            appendPage(1);
+            appendEllipsis();
+            for (let page = activePage - 1; page <= activePage + 1; page++) appendPage(page);
+            appendEllipsis();
+            appendPage(totalPages);
+        }
+
+        appendControl('Siguiente', activePage + 1, 'fb-page-last', { disabled: activePage === totalPages || totalPages === 0 });
         pagination.append(navigation);
     }
 
-    async function load() {
+    const syncLoadingRows = () => {
+        const requestedRows = Number.parseInt(perPageSelect?.value || '10', 10);
+        loading?.querySelectorAll('[data-difference-loading-row]').forEach((row, index) => {
+            row.hidden = index >= requestedRows;
+        });
+    };
+
+    async function load({ showLoading = true } = {}) {
         activeRequest?.abort();
-        activeRequest = new AbortController();
-        loading.classList.remove('hidden');
-        list.classList.add('hidden');
+        const request = new AbortController();
+        activeRequest = request;
+        syncLoadingRows();
+        list.setAttribute('aria-busy', 'true');
+        if (showLoading) {
+            loading.classList.remove('hidden');
+            list.classList.add('hidden');
+        }
+        if (bulkTabAction) bulkTabAction.hidden = true;
         const params = new URLSearchParams({
             page: currentPage,
             per_page: perPageSelect?.value || 4,
@@ -769,7 +937,7 @@
         });
 
         try {
-            const response = await fetch(`/api/estadisticas/importaciones/${importId}/diferencias?${params}`, { signal: activeRequest.signal });
+            const response = await fetch(`/api/estadisticas/importaciones/${importId}/diferencias?${params}`, { signal: request.signal });
             const payload = await response.json();
             if (!response.ok || !payload.ok) throw new Error(payload.message || 'No se pudieron cargar las diferencias.');
             const page = payload.data;
@@ -786,15 +954,26 @@
                 bulkDecisionOverrides.clear();
             }
             list.innerHTML = isCompactReview ? renderOptimizedAccordion(records) : records.map(renderCard).join('');
+            renderBulkTabAction();
             startUndoCountdowns();
-            if (!records.length) renderEmpty(payload.counts.total);
-            document.getElementById('difference-count-pending').textContent = payload.counts.pending;
-            document.getElementById('difference-count-resolved').textContent = payload.counts.resolved;
+            if (!records.length) renderEmpty(payload.counts);
+            const pendingCount = document.getElementById('difference-count-pending');
+            const resolvedCount = document.getElementById('difference-count-resolved');
+            pendingCount.textContent = payload.counts.pending;
+            resolvedCount.textContent = payload.counts.resolved;
+            pendingCount.hidden = false;
+            resolvedCount.hidden = false;
             const first = page.total ? page.from : 0;
             const last = page.total ? page.to : 0;
-            info.innerHTML = page.total
-                ? `Mostrando <span class="font-semibold text-gray-900">${first}-${last}</span> de <span class="font-semibold text-gray-900">${page.total}</span>`
-                : 'Sin resultados';
+            const statusTotal = currentStatus === 'pending'
+                ? Number(payload.counts.pending || 0)
+                : Number(payload.counts.resolved || 0);
+            const hasSearch = Boolean(searchInput?.value.trim());
+            const unfilteredTotal = hasSearch && page.total !== statusTotal
+                ? ` <span class="users-table-info-context text-sm text-gray-500">(de ${statusTotal} totales)</span>`
+                : '';
+            info.classList.remove('is-loading');
+            info.innerHTML = `<span class="users-table-info-main">Mostrando <span class="font-semibold text-gray-900">${first}-${last}</span> de <span class="font-semibold text-gray-900">${page.total}</span>${unfilteredTotal}</span>`;
             renderPagination(page);
             announce(`${records.length} diferencias mostradas.`);
             if (shouldScrollToReview) {
@@ -804,13 +983,25 @@
         } catch (error) {
             if (error.name === 'AbortError') return;
             list.innerHTML = `<div class="users-table-state import-differences-load-error"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><strong>No se pudieron cargar las diferencias</strong><span>${escapeHtml(error.message)}</span><button type="button" class="ui-button ui-button--secondary" data-retry-differences>Reintentar</button></div>`;
+            info.classList.remove('is-loading');
+            info.textContent = 'Carga interrumpida';
+            pagination.replaceChildren();
         } finally {
+            if (activeRequest !== request) return;
             loading.classList.add('hidden');
             list.classList.remove('hidden');
+            list.removeAttribute('aria-busy');
         }
     }
 
     async function undoDifference(differenceId, trigger = null) {
+        if (isPreview) {
+            if (trigger) trigger.disabled = false;
+            toast('Vista previa: la acción se simuló sin guardar cambios.', 'success');
+            announce('Simulación terminada. No se guardaron cambios.');
+            return;
+        }
+
         try {
             const response = await fetch(`/api/estadisticas/diferencias/${differenceId}/deshacer`, {
                 method: 'POST',
@@ -835,6 +1026,25 @@
     }
 
     async function resolveDifference(card, decision) {
+        if (isPreview) {
+            const differenceId = String(card.dataset.differenceId);
+            if (decision === bulkDefaultDecision) bulkDecisionOverrides.delete(differenceId);
+            else bulkDecisionOverrides.set(differenceId, decision);
+
+            if (isCompactReview) {
+                rerenderOptimizedList(`[data-difference-id="${differenceId}"] [data-difference-decision="${decision}"]`);
+            } else {
+                card.querySelectorAll('[data-difference-decision]').forEach(button => {
+                    const selected = button.dataset.differenceDecision === decision;
+                    button.classList.toggle('is-prepared', selected);
+                    button.setAttribute('aria-pressed', selected ? 'true' : 'false');
+                });
+            }
+
+            announce(`${decision === 'apply' ? 'Usar archivo' : 'Conservar actual'} seleccionado en la simulación. No se guardaron cambios.`);
+            return;
+        }
+
         const buttons = card.querySelectorAll('button');
         buttons.forEach(button => button.disabled = true);
         try {
@@ -862,6 +1072,14 @@
 
     async function confirmBulkDecisions() {
         if (!bulkDefaultDecision || bulkSaving) return;
+
+        if (isPreview) {
+            const counts = bulkDecisionCounts();
+            const message = `Vista previa: se simuló la confirmación de ${pendingDifferenceCount} decisiones (${counts.applied} con archivo y ${counts.kept} con el registro actual). No se guardaron cambios.`;
+            toast(message, 'success', 5000);
+            announce(message);
+            return;
+        }
 
         bulkSaving = true;
         rerenderOptimizedList('[data-confirm-bulk-decisions]');
@@ -898,26 +1116,19 @@
         const retry = event.target.closest('[data-retry-differences]');
         if (retry) return load();
 
-        const startBulk = event.target.closest('[data-start-bulk-decisions]');
-        if (startBulk) {
-            bulkDefaultDecision = 'apply';
-            bulkDecisionOverrides.clear();
-            rerenderOptimizedList('[data-confirm-bulk-decisions]');
-            announce(`Se prepararon ${pendingDifferenceCount} decisiones con el archivo importado. Puede cambiar las excepciones antes de confirmar.`);
+        const clearEmptySearch = event.target.closest('[data-clear-differences-empty-search]');
+        if (clearEmptySearch) {
+            if (searchController) {
+                void searchController.search('', { focus: true });
+            } else {
+                searchInput.value = '';
+                clearSearch?.classList.add('hidden');
+                currentPage = 1;
+                searchInput.focus({ preventScroll: true });
+                load();
+            }
             return;
         }
-
-        const cancelBulk = event.target.closest('[data-cancel-bulk-decisions]');
-        if (cancelBulk) {
-            bulkDefaultDecision = null;
-            bulkDecisionOverrides.clear();
-            rerenderOptimizedList('[data-start-bulk-decisions]');
-            announce('Se cancelaron las decisiones preparadas. No se guardaron cambios.');
-            return;
-        }
-
-        const confirmBulk = event.target.closest('[data-confirm-bulk-decisions]');
-        if (confirmBulk) return confirmBulkDecisions();
 
         const recordSelector = event.target.closest('[data-select-difference]');
         if (recordSelector) {
@@ -965,10 +1176,32 @@
             if (decision === bulkDefaultDecision) bulkDecisionOverrides.delete(id);
             else bulkDecisionOverrides.set(id, decision);
             rerenderOptimizedList(`[data-difference-id="${id}"] [data-difference-decision="${decision}"]`);
-            announce(`${decision === 'apply' ? 'Archivo importado' : 'Registro actual'} preparado para este registro.`);
+            announce(`${decision === 'apply' ? 'Usar archivo' : 'Conservar actual'} preparado para este registro.`);
             return;
         }
         resolveDifference(decisionButton.closest('[data-difference-id]'), decisionButton.dataset.differenceDecision);
+    });
+
+    bulkTabAction?.addEventListener('click', event => {
+        if (event.target.closest('[data-cancel-bulk-decisions]')) {
+            bulkDefaultDecision = null;
+            bulkDecisionOverrides.clear();
+            rerenderOptimizedList('[data-start-bulk-decisions]');
+            announce('Se cancelaron las decisiones preparadas. No se guardaron cambios.');
+            return;
+        }
+
+        if (event.target.closest('[data-confirm-bulk-decisions]')) {
+            confirmBulkDecisions();
+            return;
+        }
+
+        if (!event.target.closest('[data-start-bulk-decisions]')) return;
+
+        bulkDefaultDecision = 'apply';
+        bulkDecisionOverrides.clear();
+        rerenderOptimizedList('[data-confirm-bulk-decisions]');
+        announce(`Se seleccionó el archivo importado para ${pendingDifferenceCount} ${pendingDifferenceCount === 1 ? 'registro' : 'registros'}. Puede cambiar las excepciones antes de confirmar.`);
     });
 
     document.querySelectorAll('[data-difference-status]').forEach(button => button.addEventListener('click', () => {
@@ -983,16 +1216,52 @@
             tab.classList.toggle('is-active', active);
             tab.setAttribute('aria-pressed', active ? 'true' : 'false');
         });
-        load();
+        load({ showLoading: false });
     }));
 
-    searchInput?.addEventListener('input', () => {
-        clearTimeout(searchTimer);
-        currentPage = 1;
-        searchTimer = setTimeout(load, 280);
-    });
-    clearSearch?.addEventListener('click', () => { searchInput.value = ''; currentPage = 1; load(); });
     perPageSelect?.addEventListener('change', () => { currentPage = 1; load(); });
+
+    const initializeSearch = () => {
+        if (searchController) return searchController;
+
+        searchController = window.AppDataTable?.initSearch({
+            input: searchInput,
+            clearButton: clearSearch,
+            initialValue: searchInput?.value || '',
+            onSearch: () => {
+                currentPage = 1;
+                return load();
+            },
+        }) || null;
+
+        return searchController;
+    };
+
+    if (!initializeSearch()) {
+        window.addEventListener('app:data-table-ready', initializeSearch, { once: true });
+    }
+
+    const initializePageSize = () => {
+        if (pageSizeController) return pageSizeController;
+
+        pageSizeController = window.AppDataTable?.initPageSize({
+            select: perPageSelect,
+            button: perPageButton,
+            label: perPageLabel,
+            menu: perPageMenu,
+            initialValue: perPageSelect?.value,
+            onChange: () => perPageSelect?.dispatchEvent(new Event('change', { bubbles: true })),
+        }) || null;
+
+        return pageSizeController;
+    };
+
+    if (!initializePageSize()) {
+        window.addEventListener('app:data-table-ready', initializePageSize, { once: true });
+    }
+
+    window.addEventListener('scroll', syncBulkStickyState, { passive: true });
+    window.addEventListener('resize', syncBulkStickyState);
     load();
 })();
 </script>

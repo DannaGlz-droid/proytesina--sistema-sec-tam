@@ -13,6 +13,22 @@ test('profile page displays the authenticated account', function () {
         ->assertSee($user->email);
 });
 
+test('profile proposal is available without replacing the current profile', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->get(route('usuario.miperfil-propuesta'))
+        ->assertOk()
+        ->assertViewIs('usuarios.miperfil-propuesta')
+        ->assertSee('Información de cuenta')
+        ->assertSee($user->email);
+
+    $this->actingAs($user)
+        ->get(route('usuario.miperfil'))
+        ->assertOk()
+        ->assertViewIs('usuarios.miperfil');
+});
+
 test('legacy profile url redirects to the current profile page', function () {
     $user = User::factory()->create();
 

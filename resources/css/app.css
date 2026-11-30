@@ -11651,6 +11651,191 @@ html[data-ui-theme="tamaulipas-salud"] .app-document-surface {
   }
 }
 
+/* Mi perfil — propuesta aislada para comparar sin modificar la vista vigente. */
+.profile-proposal-container {
+  width: min(100%, 76rem);
+  max-width: 76rem;
+  margin-inline: auto;
+}
+
+.profile-proposal-container > .app-page-header {
+  width: 100%;
+  margin-bottom: 1rem;
+}
+
+.profile-proposal-page .profile-proposal-card {
+  width: 100% !important;
+  max-width: none !important;
+  margin: 0;
+  overflow: visible !important;
+  border-color: var(--ui-border-soft) !important;
+  border-radius: 10px !important;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 3.5%) !important;
+}
+
+.profile-proposal-overview {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2rem;
+  padding: 1.55rem 2rem;
+  border-bottom: 1px solid var(--ui-border-soft);
+  background: var(--ui-surface-section);
+}
+
+.profile-proposal-identity {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: center;
+  gap: 1.35rem;
+}
+
+.profile-proposal-copy {
+  min-width: 0;
+  font-family: "Open Sans", system-ui, sans-serif;
+}
+
+.profile-proposal-copy h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--ui-text);
+  font-family: "Lora", serif;
+  font-size: 1.32rem;
+  font-weight: 700;
+  line-height: 1.22;
+  text-wrap: balance;
+}
+
+.profile-proposal-meta {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.48rem 0.65rem;
+  margin-top: 0.48rem;
+  color: var(--ui-text-secondary);
+  font-size: 0.76rem;
+  line-height: 1.35;
+}
+
+.profile-proposal-username {
+  overflow-wrap: anywhere;
+}
+
+.profile-proposal-meta-separator {
+  width: 1px;
+  height: 0.85rem;
+  background: var(--ui-border);
+}
+
+.profile-proposal-details {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.75rem 2.25rem;
+  padding: 1.55rem 2rem 1.45rem;
+}
+
+.profile-proposal-page .profile-proposal-session {
+  display: inline-flex;
+  min-height: auto;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0 !important;
+  background: transparent;
+  color: var(--ui-text-secondary);
+  font-size: 0.86rem !important;
+  font-weight: 500 !important;
+  line-height: 1.35;
+}
+
+.profile-proposal-page .profile-proposal-session.is-online {
+  color: var(--ui-success-text);
+}
+
+.profile-proposal-page .profile-proposal-session.is-online::before {
+  width: 0.45rem;
+  height: 0.45rem;
+  flex: 0 0 0.45rem;
+  border-radius: 50%;
+  background: var(--ui-success);
+  content: "";
+}
+
+.profile-proposal-page .profile-proposal-session.is-empty {
+  color: var(--ui-text-muted);
+  font-weight: 400 !important;
+}
+
+@media (max-width: 959px) {
+  .profile-proposal-overview {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 1.25rem;
+  }
+
+  .profile-proposal-manage-button {
+    align-self: flex-end;
+  }
+
+  .profile-proposal-details {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .profile-proposal-details .profile-detail-group:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .profile-proposal-details .profile-detail-group:last-child .profile-data-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 639px) {
+  .profile-proposal-page .profile-proposal-card {
+    margin-top: 0.75rem;
+    border-radius: 8px !important;
+  }
+
+  .profile-proposal-overview {
+    padding: 1.3rem 1.25rem;
+  }
+
+  .profile-proposal-identity {
+    gap: 1rem;
+  }
+
+  .profile-proposal-copy h2 {
+    font-size: 1.08rem;
+  }
+
+  .profile-proposal-meta-separator {
+    display: none;
+  }
+
+  .profile-proposal-details {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+    padding: 1.3rem 1.25rem 1.2rem;
+  }
+
+  .profile-proposal-details .profile-detail-group:last-child {
+    grid-column: auto;
+  }
+
+  .profile-proposal-details .profile-detail-group:last-child .profile-data-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .profile-proposal-manage-button {
+    width: 100%;
+    min-height: 2.5rem;
+  }
+}
+
 /* Canonical compact filter popover shared by Datos, Usuarios, Importaciones and Reportes. */
 body .app-standard-filter-toggle.users-filter-toggle {
   display: inline-flex;

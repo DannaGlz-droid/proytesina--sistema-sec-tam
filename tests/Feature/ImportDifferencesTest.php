@@ -133,6 +133,19 @@ it('lists pending differences as a readable current-versus-proposed comparison',
     expect($fields['cie_cause_code']['proposed'])->toBe('X080');
 });
 
+it('searches person names without depending on capitalization', function (): void {
+    $scenario = importDifferenceScenario();
+
+    $this->actingAs($scenario['administrator'])
+        ->getJson(route('statistic.import-differences', [
+            'importId' => $scenario['importId'],
+            'search' => 'rodriguez gonzalez',
+        ]))
+        ->assertOk()
+        ->assertJsonPath('data.total', 1)
+        ->assertJsonPath('data.data.0.person_name', 'Geronimo Rodriguez Gonzalez');
+});
+
 it('offers one record-level comparison without alternate review modes', function (): void {
     $scenario = importDifferenceScenario();
 

@@ -65,7 +65,12 @@ class DeathController extends Controller
                         $termQuery->where('gov_folio', 'like', $term)
                             ->orWhere('name', 'like', $term)
                             ->orWhere('first_last_name', 'like', $term)
-                            ->orWhere('second_last_name', 'like', $term);
+                            ->orWhere('second_last_name', 'like', $term)
+                            ->orWhere('cie_cause_code', 'like', $term)
+                            ->orWhere('cie_cause_description', 'like', $term)
+                            ->orWhereHas('deathCause', function ($causeQuery) use ($term) {
+                                $causeQuery->where('name', 'like', $term);
+                            });
 
                         if (is_numeric($searchTerm)) {
                             $termQuery->orWhere('age', (int) $searchTerm);

@@ -89,7 +89,7 @@ class User extends Authenticatable
             return $this->phone ?: null;
         }
 
-        $formatted = substr($digits, 0, 3).' '.substr($digits, 3, 3).' '.substr($digits, 6, 4);
+        $formatted = '('.substr($digits, 0, 3).') '.substr($digits, 3, 3).'-'.substr($digits, 6, 4);
 
         return $includeCountryCode ? '+52 '.$formatted : $formatted;
     }

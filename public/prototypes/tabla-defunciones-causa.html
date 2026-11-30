@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Propuesta · Causa específica en tabla de defunciones</title>
+    <style>
+        :root {
+            --wine: #7b1039;
+            --wine-dark: #43091f;
+            --wine-soft: #f8edf1;
+            --ink: #10233f;
+            --text: #334155;
+            --muted: #64748b;
+            --line: #dbe3ec;
+            --soft: #f8fafc;
+        }
+        * { box-sizing: border-box; }
+        body { margin: 0; background: #f4f6f8; color: var(--text); font-family: "Open Sans", system-ui, sans-serif; }
+        button, input { font: inherit; }
+        .notice { padding: .48rem 1rem; background: #fff7e8; color: #765414; font-size: .76rem; text-align: center; }
+        .header { background: var(--wine); color: white; }
+        .header-main { display: flex; min-height: 4rem; align-items: center; justify-content: space-between; padding: 0 3rem; }
+        .brand { font-weight: 700; }
+        .brand small { display: block; margin-top: .15rem; color: rgba(255,255,255,.7); font-size: .65rem; font-weight: 500; }
+        .header-nav { display: flex; gap: 2rem; font-size: .82rem; font-weight: 600; }
+        .subnav { display: flex; min-height: 3rem; align-items: stretch; gap: 2rem; background: var(--wine-dark); padding: 0 3rem; color: rgba(255,255,255,.82); font-size: .8rem; font-weight: 600; }
+        .subnav span { display: inline-flex; align-items: center; }
+        .subnav .active { border-bottom: 2px solid #d5ae65; color: white; }
+        main { width: min(100%, 116rem); margin: auto; padding: 1.8rem 3rem 3rem; }
+        .page-heading { display: flex; align-items: end; justify-content: space-between; gap: 2rem; margin-bottom: 1.25rem; }
+        h1 { margin: 0; color: #27364b; font: 700 1.8rem/1.2 Georgia, serif; }
+        .page-heading p { margin: .35rem 0 0; color: var(--muted); font-size: .84rem; }
+        .switch { display: inline-flex; padding: .2rem; border: 1px solid var(--line); border-radius: .45rem; background: white; }
+        .switch button { min-height: 2.15rem; border: 0; border-radius: .3rem; background: transparent; padding: .35rem .85rem; color: var(--muted); font-size: .74rem; font-weight: 600; cursor: pointer; }
+        .switch button.active { background: var(--wine-soft); color: var(--wine); }
+        .card { overflow: hidden; border: 1px solid var(--line); border-radius: .65rem; background: white; box-shadow: 0 12px 30px rgba(15,35,63,.06); }
+        .toolbar { display: flex; min-height: 3.7rem; align-items: center; justify-content: space-between; gap: 1rem; border-bottom: 1px solid var(--line); padding: .7rem 1rem; }
+        .toolbar strong { color: var(--ink); font-size: .86rem; }
+        .toolbar small { display: block; margin-top: .15rem; color: var(--muted); font-size: .68rem; }
+        .search { display: flex; width: min(23rem, 42vw); min-height: 2.3rem; align-items: center; gap: .5rem; border: 1px solid #cbd5e1; border-radius: .45rem; padding: 0 .75rem; }
+        .search input { width: 100%; border: 0; outline: 0; color: var(--text); font-size: .76rem; }
+        .viewport { overflow-x: auto; }
+        table { width: 100%; min-width: 92rem; border-collapse: collapse; table-layout: fixed; }
+        col.check-col { width: 3rem; } col.folio-col { width: 11.5rem; } col.person-col { width: 21rem; }
+        col.date-col { width: 11.5rem; } col.location-col { width: 14rem; } col.place-col { width: 14rem; }
+        col.cause-col { width: 20rem; } col.actions-col { width: 3.25rem; }
+        th { height: 2.45rem; border-bottom: 1px solid var(--line); background: #f4f6f8; padding: .5rem .75rem; color: #334155; font-size: .68rem; font-weight: 600; text-align: left; }
+        .data-row td { height: 5.2rem; border-bottom: 1px solid #e9eef4; padding: .75rem; background: white; font-size: .74rem; vertical-align: middle; }
+        .data-row:hover td { background: #fbfcfd; }
+        .data-row.expanded td { background: #fffafb; }
+        .data-row.expanded td:first-child { box-shadow: inset 3px 0 var(--wine); }
+        .checkbox { display: block; width: 1rem; height: 1rem; margin: auto; border: 1px solid #cbd5e1; border-radius: .25rem; }
+        .folio { color: #0f172a; font-weight: 600; font-variant-numeric: tabular-nums; }
+        .person, .location { display: grid; gap: .2rem; }
+        .person strong { color: #0f172a; font-size: .78rem; }
+        .location strong { color: #374151; font-weight: 400; }
+        .secondary { color: var(--muted); font-size: .67rem; }
+        .cause-toggle { display: grid; width: 100%; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: .55rem; border: 0; background: transparent; padding: .2rem 0; color: #374151; text-align: left; cursor: pointer; }
+        .cause-copy { display: grid; gap: .3rem; justify-items: start; }
+        .code { display: inline-flex; min-height: 1.18rem; align-items: center; border: 1px solid #d7dee8; border-radius: .22rem; background: var(--soft); padding: .02rem .35rem; color: #536279; font-size: .61rem; font-weight: 700; letter-spacing: .025em; }
+        .actual .cause-toggle .code { display: none; }
+        .chevron { color: #8da0b8; font-size: .7rem; transition: transform 180ms ease, color 160ms ease; }
+        .cause-toggle[aria-expanded="true"] .chevron { color: var(--wine); transform: rotate(180deg); }
+        .detail-row td { border-bottom: 1px solid #e9eef4; background: var(--soft); padding: 0; }
+        .proposal-shell { padding: .65rem 1rem .85rem 0; }
+        .proposal-detail { width: var(--detail-width, 22rem); margin-left: var(--detail-offset,0); border: 1px solid var(--line); border-left: 3px solid #8c3658; border-radius: 0 .42rem .42rem 0; background: white; padding: .75rem .85rem; animation: enter 160ms ease-out both; }
+        .detail-label { display: block; margin-bottom: .5rem; color: var(--muted); font-size: .64rem; font-weight: 600; }
+        .detail-content { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: start; gap: .65rem; }
+        .detail-content .code { border-color: #dec5cf; background: var(--wine-soft); color: var(--wine); }
+        .detail-content p { margin: -.08rem 0 0; color: #1f2937; font-size: .74rem; line-height: 1.5; }
+        .actual-detail { min-height: 8rem; border-left: 3px solid #8c3658; padding: .85rem 1rem .95rem 3.35rem; animation: enter 160ms ease-out both; }
+        .actual-detail strong { display: block; margin-bottom: .75rem; color: #611132; font-size: .68rem; }
+        .actual-detail dl { display: grid; grid-template-columns: minmax(8rem,.25fr) minmax(0,1fr); gap: 1.25rem; margin: 0; }
+        .actual-detail dt { margin-bottom: .2rem; color: var(--muted); font-size: .65rem; font-weight: 600; }
+        .actual-detail dd { margin: 0; color: #1f2937; font-size: .74rem; line-height: 1.5; }
+        .footer { display: flex; min-height: 3.4rem; align-items: center; justify-content: space-between; border-top: 1px solid var(--line); padding: .65rem 1rem; font-size: .74rem; }
+        .pages { display: inline-flex; overflow: hidden; border: 1px solid var(--line); border-radius: .45rem; }
+        .pages span { border-right: 1px solid var(--line); padding: .45rem .7rem; color: #94a3b8; }
+        .pages span:last-child { border: 0; } .pages .current { background: #fbf3f6; color: var(--wine); font-weight: 700; }
+        @keyframes enter { from { opacity: 0; transform: translateY(-.25rem); } to { opacity: 1; transform: none; } }
+        @media (max-width: 760px) { .header-main, .subnav { padding-inline: 1rem; } .header-nav { display: none; } main { padding-inline: 1rem; } .page-heading, .toolbar { align-items: stretch; flex-direction: column; } .search { width: 100%; } }
+        @media (prefers-reduced-motion: reduce) { * { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+    </style>
+</head>
+<body>
+    <div class="notice">Prototipo visual: no modifica registros ni guarda cambios.</div>
+    <header class="header">
+        <div class="header-main"><div class="brand">Secretaría de Salud<small>Gobierno del Estado de Tamaulipas</small></div><nav class="header-nav"><span>Reportes</span><span>Estadísticas</span></nav></div>
+        <nav class="subnav"><span class="active">Datos</span><span>Estadísticas</span><span>Registrar defunción</span></nav>
+    </header>
+    <main>
+        <div class="page-heading">
+            <div><h1>Datos de defunciones</h1><p>Comparación visual para integrar el código CIE y la causa específica.</p></div>
+            <div class="switch" role="group" aria-label="Comparar diseños"><button class="active" data-view="proposal" aria-pressed="true">Propuesta</button><button data-view="actual" aria-pressed="false">Diseño actual</button></div>
+        </div>
+        <section class="card">
+            <div class="toolbar"><div><strong>Registros de defunción</strong><small>Datos de ejemplo para revisar la composición</small></div><label class="search">⌕<input type="search" placeholder="Buscar registros..." aria-label="Buscar registros"></label></div>
+            <div class="viewport">
+                <table id="table">
+                    <colgroup><col class="check-col"><col class="folio-col"><col class="person-col"><col class="date-col"><col class="location-col"><col class="location-col"><col class="place-col"><col class="cause-col"><col class="actions-col"></colgroup>
+                    <thead><tr><th><span class="checkbox"></span></th><th>Folio</th><th>Persona</th><th>Fecha de defunción</th><th>Residencia</th><th>Defunción</th><th>Lugar</th><th>Causa</th><th></th></tr></thead>
+                    <tbody id="body"></tbody>
+                </table>
+            </div>
+            <footer class="footer"><span>Mostrando <strong>1-7</strong> de <strong>24,821</strong></span><div class="pages"><span>Anterior</span><span class="current">1</span><span>2</span><span>Siguiente</span></div></footer>
+        </section>
+    </main>
+    <script>
+        const rows = [
+            ['512385264','María Fernanda Alejandra Hernández de la Fuente Rodríguez Villaseñor','150 años · F','04/11/2026',['Gustavo Díaz Ordaz','IX · Miguel Alemán'],['Gustavo Díaz Ordaz','IX · Miguel Alemán'],'Servicios de salud IMSS bienestar','Exposición a fuego y humo residencia','X00','Exposición a fuego no controlado en edificio o estructura'],
+            ['28U02283E00000282','Jorge Moreno Mandujano','60 años · M','29/12/2025',['Victoria','I · Victoria'],['Victoria','I · Victoria'],'Hogar','Exposición a fuego y humo residencia','X00','Exposición a fuego no controlado en vivienda'],
+            ['28U02283E00000269','Jesús Cortina Vela','56 años · M','28/12/2025',['Victoria','I · Victoria'],['Victoria','I · Victoria'],'IMSS','Otros accidentes','X59','Exposición a factor no especificado que causa otras lesiones'],
+            ['28U02281E00000218','Miguel Ángel Meza Domínguez','64 años · M','28/12/2025',['Reynosa','IV · Reynosa'],['Reynosa','IV · Reynosa'],'Vía pública','Peatón residencia','V099','Peatón lesionado en accidente de transporte no especificado'],
+            ['28U02283E00000264','José Quiñones García','49 años · M','27/12/2025',['Güémez','I · Victoria'],['Victoria','I · Victoria'],'Vía pública','Vehículo de motor residencia','V499','Ocupante (cualquiera) de automóvil lesionado en accidente de tránsito no especificado'],
+            ['28U01850E00000158','José Alberto Mellado Chávez','54 años · M','27/12/2025',['Tampico','II · Tampico'],['Tampico','II · Tampico'],'Servicios de salud IMSS bienestar','Otros accidentes','X59','Exposición a factor no especificado que causa otras lesiones'],
+            ['240432180','Luis Carlos Flores Ortega','28 años · M','27/12/2025',['Reynosa','IV · Reynosa'],['Chicontepec','Otro · Pánuco'],'Vía pública','Ahogamiento residencia','W74','Ahogamiento y sumersión no especificados']
+        ];
+        const body = document.getElementById('body');
+        const table = document.getElementById('table');
+        let view = 'proposal', expanded = 4;
+        const esc = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[char]));
+        const location = value => `<div class="location"><strong>${esc(value[0])}</strong><span class="secondary">${esc(value[1])}</span></div>`;
+        function detail(row) {
+            if (view === 'actual') return `<div class="actual-detail"><strong>Detalle de causa</strong><dl><div><dt>Código CIE</dt><dd>${esc(row[8])}</dd></div><div><dt>Causa específica</dt><dd>${esc(row[9].toLocaleUpperCase('es-MX'))}</dd></div></dl></div>`;
+            return `<div class="proposal-shell"><aside class="proposal-detail"><span class="detail-label">Causa específica (CIE)</span><div class="detail-content"><span class="code">${esc(row[8])}</span><p>${esc(row[9])}</p></div></aside></div>`;
+        }
+        function render() {
+            table.classList.toggle('actual', view === 'actual');
+            body.innerHTML = rows.map((row,index) => `<tr class="data-row ${expanded === index ? 'expanded' : ''}" data-row="${index}"><td><span class="checkbox"></span></td><td><span class="folio">${esc(row[0])}</span></td><td><div class="person"><strong>${esc(row[1])}</strong><span class="secondary">${esc(row[2])}</span></div></td><td>${esc(row[3])}</td><td>${location(row[4])}</td><td>${location(row[5])}</td><td>${esc(row[6])}</td><td class="cause-cell"><button class="cause-toggle" data-cause="${index}" aria-expanded="${expanded === index}"><span class="cause-copy"><span>${esc(row[7])}</span><span class="code">${esc(row[8])}</span></span><span class="chevron">⌄</span></button></td><td>⋮</td></tr>${expanded === index ? `<tr class="detail-row" data-detail="${index}"><td colspan="9">${detail(row)}</td></tr>` : ''}`).join('');
+            requestAnimationFrame(positionDetail);
+        }
+        function positionDetail() {
+            if (view !== 'proposal' || expanded === null) return;
+            const cause = body.querySelector(`[data-row="${expanded}"] .cause-cell`), cell = body.querySelector(`[data-detail="${expanded}"] > td`), panel = cell?.querySelector('.proposal-detail');
+            if (!cause || !cell || !panel) return;
+            const a = cause.getBoundingClientRect(), b = cell.getBoundingClientRect();
+            panel.style.setProperty('--detail-offset', `${Math.max(0,a.left-b.left)}px`);
+            panel.style.setProperty('--detail-width', `${Math.max(a.width,b.right-a.left-16)}px`);
+        }
+        body.addEventListener('click', event => { const button = event.target.closest('[data-cause]'); if (!button) return; const index = Number(button.dataset.cause); expanded = expanded === index ? null : index; render(); });
+        document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => { view = button.dataset.view; document.querySelectorAll('[data-view]').forEach(item => { const active = item === button; item.classList.toggle('active',active); item.setAttribute('aria-pressed',String(active)); }); render(); }));
+        window.addEventListener('resize', positionDetail, { passive: true });
+        render();
+    </script>
+</body>
+</html>

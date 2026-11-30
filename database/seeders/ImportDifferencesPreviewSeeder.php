@@ -34,11 +34,11 @@ class ImportDifferencesPreviewSeeder extends Seeder
                 'user_id' => $user->id,
                 'original_name' => self::FILE_NAME,
                 'status' => 'preview',
-                'rows_total' => 6,
+                'rows_total' => 14,
                 'rows_imported' => 0,
                 'rows_failed' => 0,
                 'rows_skipped_duplicates' => 0,
-                'rows_changed_existing' => 6,
+                'rows_changed_existing' => 14,
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
@@ -104,6 +104,46 @@ class ImportDifferencesPreviewSeeder extends Seeder
                     'status' => 'pending',
                 ],
                 [
+                    'person' => ['name' => 'Elena', 'first_last_name' => 'Cambio de Municipio', 'second_last_name' => 'Residencia', 'gov_folio' => '99D00007E00000007'],
+                    'changes' => ['residence_municipality_id' => $municipalities[1]->id],
+                    'fields' => ['residence_municipality_id'],
+                    'status' => 'pending',
+                ],
+                [
+                    'person' => ['name' => 'Mateo', 'first_last_name' => 'Fecha y Lugar', 'second_last_name' => 'Defunción', 'gov_folio' => '99D00008E00000008'],
+                    'changes' => ['death_date' => '2026-04-08', 'death_location_id' => $locations[1]->id],
+                    'fields' => ['death_date', 'death_location_id'],
+                    'status' => 'pending',
+                ],
+                [
+                    'person' => ['name' => 'Rosa Elena', 'first_last_name' => 'Identidad', 'second_last_name' => 'Corregida', 'gov_folio' => '99D00009E00000009'],
+                    'changes' => ['name' => 'Rosa Elena Guadalupe', 'first_last_name' => 'Identidad Actualizada', 'second_last_name' => 'Corregida'],
+                    'fields' => ['name', 'first_last_name', 'second_last_name'],
+                    'status' => 'pending',
+                ],
+                [
+                    'person' => ['name' => 'Arturo', 'first_last_name' => 'Cambio de Ubicación', 'second_last_name' => null, 'gov_folio' => '99D00010E00000010'],
+                    'changes' => ['death_municipality_id' => $municipalities[1]->id, 'death_district_id' => $districts[1]->id],
+                    'fields' => ['death_municipality_id', 'death_district_id'],
+                    'status' => 'pending',
+                ],
+                [
+                    'person' => ['name' => 'Sofía', 'first_last_name' => 'Edad y Sexo', 'second_last_name' => null, 'gov_folio' => '99D00011E00000011'],
+                    'changes' => ['age' => 47, 'age_years' => 47, 'sex' => 'M'],
+                    'fields' => ['age', 'age_years', 'sex'],
+                    'status' => 'pending',
+                ],
+                [
+                    'person' => ['name' => 'Luis Alberto', 'first_last_name' => 'Descripción CIE', 'second_last_name' => 'Extendida', 'gov_folio' => '99D00012E00000012'],
+                    'changes' => [
+                        'death_cause_id' => $causes[1]->id,
+                        'cie_cause_code' => 'X080',
+                        'cie_cause_description' => 'EXPOSICIÓN A HUMO, FUEGO Y LLAMAS EN VIVIENDA, DESCRIPCIÓN AMPLIADA PARA COMPROBAR TEXTOS LARGOS',
+                    ],
+                    'fields' => ['death_cause_id', 'cie_cause_code', 'cie_cause_description'],
+                    'status' => 'pending',
+                ],
+                [
                     'person' => ['name' => 'Caso', 'first_last_name' => 'Resuelto Reciente', 'second_last_name' => null, 'gov_folio' => '99D00005E00000005'],
                     'changes' => ['death_cause_id' => $causes[1]->id, 'cie_cause_code' => 'X080'],
                     'fields' => ['death_cause_id', 'cie_cause_code'],
@@ -113,6 +153,18 @@ class ImportDifferencesPreviewSeeder extends Seeder
                     'person' => ['name' => 'Caso', 'first_last_name' => 'Resuelto Conservado', 'second_last_name' => null, 'gov_folio' => '99D00006E00000006'],
                     'changes' => ['death_date' => '2026-03-20', 'death_location_id' => $locations[1]->id],
                     'fields' => ['death_date', 'death_location_id'],
+                    'status' => 'kept',
+                ],
+                [
+                    'person' => ['name' => 'Daniela', 'first_last_name' => 'Resuelto con Archivo', 'second_last_name' => null, 'gov_folio' => '99D00013E00000013'],
+                    'changes' => ['sex' => 'M', 'death_date' => '2026-04-12'],
+                    'fields' => ['sex', 'death_date'],
+                    'status' => 'applied',
+                ],
+                [
+                    'person' => ['name' => 'Ricardo', 'first_last_name' => 'Resuelto Actual', 'second_last_name' => null, 'gov_folio' => '99D00014E00000014'],
+                    'changes' => ['residence_municipality_id' => $municipalities[1]->id, 'district_id' => $districts[1]->id],
+                    'fields' => ['residence_municipality_id', 'district_id'],
                     'status' => 'kept',
                 ],
             ];
@@ -139,11 +191,11 @@ class ImportDifferencesPreviewSeeder extends Seeder
 
             $differenceCount = ImportDifference::query()->where('import_id', $importId)->count();
             $deathCount = DB::table('deaths')->where('import_id', $importId)->count();
-            if ($differenceCount !== 6 || $deathCount !== 0) {
+            if ($differenceCount !== 14 || $deathCount !== 0) {
                 throw new \RuntimeException('La vista previa no quedó aislada correctamente.');
             }
 
-            $this->command?->info("Vista previa creada. Importación: {$importId}; 6 casos; 0 defunciones añadidas.");
+            $this->command?->info("Vista previa creada. Importación: {$importId}; 14 casos; 0 defunciones añadidas.");
         });
     }
 

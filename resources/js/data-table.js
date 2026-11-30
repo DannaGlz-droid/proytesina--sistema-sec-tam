@@ -227,6 +227,7 @@ export function initDataTableRowActions({
     footerSelector = '.ui-data-table__footer',
     viewportMargin = 8,
     spacing = 6,
+    horizontalAlign = 'end',
 } = {}) {
     if (!table) return null;
 
@@ -237,7 +238,7 @@ export function initDataTableRowActions({
     const restore = () => {
         if (!openMenu) return;
 
-        openMenu.classList.remove('is-viewport-positioned', 'opens-upward');
+        openMenu.classList.remove('is-viewport-positioned', 'opens-upward', 'aligns-start');
         ['top', 'right', 'bottom', 'left'].forEach((property) => openMenu.style.removeProperty(property));
 
         if (menuHost?.isConnected && openMenu.parentElement !== menuHost) {
@@ -269,6 +270,7 @@ export function initDataTableRowActions({
         document.body.appendChild(openMenu);
         openMenu.classList.add('is-viewport-positioned');
         openMenu.classList.remove('opens-upward');
+        openMenu.classList.toggle('aligns-start', horizontalAlign === 'start');
 
         const menuWidth = openMenu.offsetWidth;
         const menuHeight = openMenu.offsetHeight;
@@ -281,9 +283,12 @@ export function initDataTableRowActions({
         const spaceBelow = Math.max(0, lowerBoundary - triggerRect.bottom - spacing);
         const spaceAbove = Math.max(0, triggerRect.top - viewportMargin - spacing);
         const opensUpward = spaceBelow < menuHeight && spaceAbove > spaceBelow;
+        const preferredLeft = horizontalAlign === 'start'
+            ? triggerRect.left
+            : triggerRect.right - menuWidth;
         const left = Math.min(
             window.innerWidth - menuWidth - viewportMargin,
-            Math.max(viewportMargin, triggerRect.right - menuWidth),
+            Math.max(viewportMargin, preferredLeft),
         );
         let top = opensUpward
             ? triggerRect.top - menuHeight - spacing
