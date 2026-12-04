@@ -262,7 +262,23 @@ class UserDeletionTest extends TestCase
             ->assertOk()
             ->assertSee('El responsable principal debe conservar el rol de Administrador.')
             ->assertSee('El responsable principal debe permanecer activo.')
+            ->assertSee('Esta cuenta es el responsable principal del sistema')
+            ->assertDontSee('id="is_system_contact"', false)
             ->assertSee('name="is_system_contact" value="1"', false);
+    }
+
+    public function test_eligible_administrator_can_select_the_system_contact_action_in_the_edit_form(): void
+    {
+        $administrator = $this->administrator();
+        $eligibleAdministrator = $this->systemContactAdministrator(['is_system_contact' => false]);
+
+        $this->actingAs($administrator)
+            ->get(route('user.edit', $eligibleAdministrator))
+            ->assertOk()
+            ->assertSee('Designar como responsable principal')
+            ->assertSee('Se mostrará como contacto y sustituirá al responsable actual al guardar.')
+            ->assertSee('id="is_system_contact"', false)
+            ->assertSee('name="is_system_contact"', false);
     }
 
     private function administrator(): User

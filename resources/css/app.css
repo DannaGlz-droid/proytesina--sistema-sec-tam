@@ -11444,15 +11444,18 @@ html[data-ui-theme="tamaulipas-salud"] .app-document-surface {
 
 .user-system-contact {
   grid-column: 1 / -1;
-  padding: 0.75rem 0 0;
+  padding: 0.85rem 0 0;
   border-top: 1px solid var(--ui-border-soft);
 }
 
-.user-system-contact-label {
+.user-system-contact-row {
   display: flex;
   align-items: flex-start;
-  gap: 0.625rem;
-  color: var(--ui-text);
+  gap: 0.65rem;
+  max-width: 48rem;
+}
+
+.user-system-contact-row.is-selectable {
   cursor: pointer;
 }
 
@@ -11471,7 +11474,7 @@ html[data-ui-theme="tamaulipas-salud"] .app-document-surface {
   flex: 0 0 1.125rem;
   align-items: center;
   justify-content: center;
-  margin-top: 0.0625rem;
+  margin-top: 0.03rem;
   border: 1px solid var(--ui-border);
   border-radius: 4px;
   background: var(--ui-surface);
@@ -11499,26 +11502,55 @@ html[data-ui-theme="tamaulipas-salud"] .app-document-surface {
   box-shadow: 0 0 0 3px var(--ui-focus-ring);
 }
 
-.user-system-contact-label:hover .user-system-contact-check {
+.user-system-contact-row.is-selectable:hover .user-system-contact-check {
   border-color: var(--ui-focus);
 }
 
 .user-system-contact-copy {
   display: grid;
   gap: 0.2rem;
-  max-width: 65ch;
+  min-width: 0;
+  max-width: 68ch;
 }
 
-.user-system-contact-label strong {
+.user-system-contact-copy strong {
   font-size: 0.75rem;
   line-height: 1.25;
 }
 
-.user-system-contact-label small {
+.user-system-contact-row.is-selectable .user-system-contact-copy strong {
+  font-weight: 600;
+}
+
+.user-system-contact-copy small {
   color: var(--ui-text-secondary);
   font-size: 0.7rem;
   font-weight: 400;
   line-height: 1.35;
+}
+
+.user-system-contact-current {
+  display: inline-flex;
+  width: 1.125rem;
+  height: 1.125rem;
+  flex: 0 0 1.125rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  margin-top: 0.03rem;
+  border-radius: 50%;
+  background: var(--ui-success-text);
+  color: var(--brand-on-primary);
+}
+
+.user-system-contact-current i {
+  font-size: 0.58rem;
+}
+
+@media (max-width: 639px) {
+  .user-system-contact {
+    padding-top: 0.75rem;
+  }
 }
 
 .profile-account-footer {
@@ -11806,6 +11838,17 @@ html[data-ui-theme="tamaulipas-salud"] .app-document-surface {
 
   .profile-proposal-identity {
     gap: 1rem;
+  }
+
+  .profile-proposal-identity .profile-avatar-control {
+    margin-right: 0.35rem;
+  }
+
+  .profile-proposal-page .profile-account-card .profile-photo-button {
+    right: -0.75rem;
+    bottom: -0.55rem;
+    width: 2.25rem;
+    height: 2.25rem;
   }
 
   .profile-proposal-copy h2 {

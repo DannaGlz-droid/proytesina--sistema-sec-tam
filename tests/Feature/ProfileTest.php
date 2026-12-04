@@ -13,7 +13,7 @@ test('profile page displays the authenticated account', function () {
         ->assertSee($user->email);
 });
 
-test('profile proposal is available without replacing the current profile', function () {
+test('approved profile design is used by the current and preview routes', function () {
     $user = User::factory()->create();
 
     $this->actingAs($user)
@@ -26,7 +26,9 @@ test('profile proposal is available without replacing the current profile', func
     $this->actingAs($user)
         ->get(route('usuario.miperfil'))
         ->assertOk()
-        ->assertViewIs('usuarios.miperfil');
+        ->assertViewIs('usuarios.miperfil-propuesta')
+        ->assertSee('Información de cuenta')
+        ->assertSee($user->email);
 });
 
 test('legacy profile url redirects to the current profile page', function () {

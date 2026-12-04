@@ -10,37 +10,17 @@ use Illuminate\Support\Facades\Storage;
 class UserProfileController extends Controller
 {
     /**
-     * Mostrar el perfil del usuario autenticado
+     * Mantener disponible la URL de propuesta como respaldo temporal.
      */
-    public function show()
+    public function showProposal()
     {
-        $user = auth()->user();
-        
-        // Construir nombre completo
-        $givenName = trim($user->name ?? '');
-        $firstLast = trim($user->first_last_name ?? '');
-        $secondLast = trim($user->second_last_name ?? '');
-        $fullName = trim(implode(' ', array_filter([$givenName, $firstLast, $secondLast])));
-
-        $systemContact = User::query()
-            ->with('role')
-            ->where('is_system_contact', true)
-            ->where('is_active', true)
-            ->whereHas('role', function ($query) {
-                $query->whereRaw('LOWER(name) = ?', ['administrador']);
-            })
-            ->first();
-        
-        return view('usuarios.miperfil', [
-            'fullName' => $fullName,
-            'systemContact' => $systemContact,
-        ]);
+        return $this->show();
     }
 
     /**
-     * Mostrar una propuesta aislada del perfil actual.
+     * Mostrar el perfil del usuario autenticado.
      */
-    public function showProposal()
+    public function show()
     {
         $user = auth()->user();
 

@@ -143,29 +143,42 @@
 
                     @php
                         $selectedRoleName = mb_strtolower(trim((string) optional(($roles ?? collect())->firstWhere('id', (int) old('role_id', $user->role_id)))->name), 'UTF-8');
-                        $isSystemContactSelected = (bool) $user->is_system_contact;
+                        $isSystemContactSelected = (bool) old('is_system_contact', $user->is_system_contact);
                     @endphp
                     <div id="systemContactControl" class="user-system-contact {{ $selectedRoleName === 'administrador' ? '' : 'hidden' }}">
                         <input type="hidden" name="is_system_contact" value="{{ $isProtectedSystemContact ? '1' : '0' }}">
-                        <label for="is_system_contact" class="user-system-contact-label">
-                            <input
-                                id="is_system_contact"
-                                @unless($isProtectedSystemContact) name="is_system_contact" @endunless
-                                class="user-system-contact-input"
-                                type="checkbox"
-                                value="1"
-                                @checked($isSystemContactSelected)
-                                @disabled($isProtectedSystemContact)
-                                @error('is_system_contact') aria-invalid="true" aria-describedby="system-contact-error" @enderror
-                            >
-                            <span class="user-system-contact-check" aria-hidden="true">
-                                <i class="fas fa-check"></i>
-                            </span>
-                            <span class="user-system-contact-copy">
-                                <strong id="systemContactTitle">{{ $isSystemContactSelected ? 'Responsable principal del sistema' : 'Designar como responsable principal' }}</strong>
-                                <small id="systemContactDescription">{{ $isProtectedSystemContact ? 'Para reemplazarlo, designa primero a otro administrador activo.' : ($isSystemContactSelected ? 'Esta cuenta proporciona el contacto mostrado en Mi perfil.' : 'Usar los datos de esta cuenta en la ayuda de Mi perfil; reemplazará al responsable anterior.') }}</small>
-                            </span>
-                        </label>
+                        @if($isProtectedSystemContact)
+                            <div class="user-system-contact-row is-current">
+                                <span class="user-system-contact-current" aria-hidden="true">
+                                    <i class="fas fa-check"></i>
+                                </span>
+                                <span class="user-system-contact-copy">
+                                    <strong id="systemContactTitle">Esta cuenta es el responsable principal del sistema</strong>
+                                    <small id="systemContactDescription">Sus datos de contacto se muestran a los usuarios que necesitan solicitar cambios en su perfil.</small>
+                                    <small id="systemContactStatus" class="user-system-contact-status">Para cambiarlo, designa a otro administrador activo.</small>
+                                </span>
+                            </div>
+                        @else
+                            <label for="is_system_contact" class="user-system-contact-row is-selectable">
+                                <input
+                                    id="is_system_contact"
+                                    name="is_system_contact"
+                                    class="user-system-contact-input"
+                                    type="checkbox"
+                                    value="1"
+                                    @checked($isSystemContactSelected)
+                                    aria-describedby="systemContactDescription"
+                                    @error('is_system_contact') aria-invalid="true" @enderror
+                                >
+                                <span class="user-system-contact-check" aria-hidden="true">
+                                    <i class="fas fa-check"></i>
+                                </span>
+                                <span class="user-system-contact-copy">
+                                    <strong id="systemContactTitle">Designar como responsable principal</strong>
+                                    <small id="systemContactDescription">Se mostrará como contacto y sustituirá al responsable actual al guardar.</small>
+                                </span>
+                            </label>
+                        @endif
                         @error('is_system_contact') <p id="system-contact-error" class="text-xs text-red-600 mt-1" data-server-error role="alert">{{ $message }}</p> @enderror
                     </div>
                 </x-ui.form.section>
@@ -193,27 +206,6 @@
             const roleSelect = document.getElementById('role_id');
             const systemContactControl = document.getElementById('systemContactControl');
             const systemContactCheckbox = document.getElementById('is_system_contact');
-            const systemContactTitle = document.getElementById('systemContactTitle');
-            const systemContactDescription = document.getElementById('systemContactDescription');
-            const isProtectedSystemContact = @json($isProtectedSystemContact);
-
-            const syncSystemContactCopy = () => {
-                if (!systemContactCheckbox || !systemContactTitle || !systemContactDescription) return;
-
-                if (isProtectedSystemContact) {
-                    systemContactTitle.textContent = 'Responsable principal del sistema';
-                    systemContactDescription.textContent = 'Para reemplazarlo, designa primero a otro administrador activo.';
-                    return;
-                }
-
-                if (systemContactCheckbox.checked) {
-                    systemContactTitle.textContent = 'Responsable principal del sistema';
-                    systemContactDescription.textContent = 'Esta cuenta proporciona el contacto mostrado en Mi perfil.';
-                } else {
-                    systemContactTitle.textContent = 'Designar como responsable principal';
-                    systemContactDescription.textContent = 'Usar los datos de esta cuenta en la ayuda de Mi perfil; reemplazará al responsable anterior.';
-                }
-            };
 
             const syncSystemContactControl = () => {
                 if (!roleSelect || !systemContactControl) return;
@@ -224,14 +216,11 @@
 
                 if (!isAdministrator && systemContactCheckbox) {
                     systemContactCheckbox.checked = false;
-                    syncSystemContactCopy();
                 }
             };
 
             roleSelect?.addEventListener('change', syncSystemContactControl);
-            systemContactCheckbox?.addEventListener('change', syncSystemContactCopy);
             syncSystemContactControl();
-            syncSystemContactCopy();
 
             selects.forEach((select) => {
                 const initialValue = select.value;
@@ -306,6 +295,8 @@
 
                 form.reset();
                 selects.forEach((select) => select.tomselect.setValue(select.dataset.initialValue, true));
+                syncSystemContactControl();
+                syncSystemContactCopy();
                 form.querySelectorAll('[data-server-error]').forEach((error) => error.remove());
                 if (hadChanges) {
                     if (window.AppToast?.info) window.AppToast.info('Cambios restablecidos.');

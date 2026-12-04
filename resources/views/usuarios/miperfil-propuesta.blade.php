@@ -1,5 +1,5 @@
 @extends('layouts.principal')
-@section('title', 'Mi perfil · Propuesta')
+@section('title', 'Mi perfil')
 @section('content')
 
     @include('components.header-admin')
