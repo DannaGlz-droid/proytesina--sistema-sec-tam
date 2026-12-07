@@ -2,8 +2,20 @@
  * Shared dialog shell.
  * Domain components own their content; this file owns layering, surface and motion.
  */
-body:has(.ui-dialog:not(.hidden)) {
-  overflow: hidden;
+html:has(.ui-dialog:not(.hidden)),
+body:has(.ui-dialog:not(.hidden)),
+.app-document-surface:has(.ui-dialog:not(.hidden)) {
+  overflow: hidden !important;
+  overscroll-behavior: none;
+  scrollbar-width: none;
+}
+
+html:has(.ui-dialog:not(.hidden))::-webkit-scrollbar,
+body:has(.ui-dialog:not(.hidden))::-webkit-scrollbar,
+.app-document-surface:has(.ui-dialog:not(.hidden))::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
 }
 
 .ui-dialog {

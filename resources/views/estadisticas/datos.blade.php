@@ -170,8 +170,63 @@
                         initial-text="Mostrando 0-0 de 0"
                     />
                 </x-ui.data-table.panel>
+                <script>
+                    (function restoreDeathsTableSnapshot() {
+                        const scope = '{{ auth()->id() }}';
+                        const snapshotKey = `sistema-sec-tam.deaths-table-snapshot.v1.${scope}`;
+                        const intentKey = `sistema-sec-tam.deaths-table-restore-intent.v1.${scope}`;
+
+                        try {
+                            const intent = JSON.parse(sessionStorage.getItem(intentKey) || 'null');
+                            const snapshot = JSON.parse(sessionStorage.getItem(snapshotKey) || 'null');
+                            const currentTarget = `${window.location.pathname}${window.location.search}`;
+                            const validIntent = intent
+                                && Number.isFinite(intent.createdAt)
+                                && Date.now() - intent.createdAt <= 30 * 60 * 1000
+                                && intent.target === currentTarget;
+                            const validSnapshot = snapshot
+                                && snapshot.target === currentTarget
+                                && Number.isFinite(snapshot.savedAt)
+                                && Date.now() - snapshot.savedAt <= 30 * 60 * 1000
+                                && typeof snapshot.html === 'string';
+
+                            if (!validIntent || !validSnapshot) return;
+
+                            const card = document.querySelector('.statistics-table-card');
+                            if (!card) return;
+
+                            const template = document.createElement('template');
+                            template.innerHTML = snapshot.html;
+                            const snapshotTable = template.content.querySelector('#deaths-table');
+                            template.content.querySelectorAll('[id]').forEach(element => {
+                                if (element !== snapshotTable) element.removeAttribute('id');
+                            });
+                            template.content.querySelectorAll('a, button, input, select, textarea').forEach(element => {
+                                element.setAttribute('tabindex', '-1');
+                                element.setAttribute('aria-hidden', 'true');
+                            });
+
+                            const overlay = document.createElement('div');
+                            overlay.id = 'deaths-table-restore-snapshot';
+                            overlay.className = 'users-table-restore-snapshot';
+                            overlay.setAttribute('aria-hidden', 'true');
+                            overlay.appendChild(template.content);
+                            card.style.height = `${Math.max(Number(snapshot.height) || 1, 1)}px`;
+                            card.style.overflow = 'hidden';
+                            card.appendChild(overlay);
+                            window.deathsTableSnapshotFallback = window.setTimeout(() => {
+                                overlay.remove();
+                                card.style.removeProperty('height');
+                                card.style.removeProperty('overflow');
+                            }, 8000);
+                        } catch (error) {
+                            try { sessionStorage.removeItem(snapshotKey); } catch (storageError) {}
+                        }
+                    })();
+                </script>
                 </div>
             </div>
+    </div>
 
         <x-ui.dialog
             id="statistics-import-dialog"
@@ -219,7 +274,10 @@
                             <span class="statistics-import-file-icon"><i class="far fa-file-excel" aria-hidden="true"></i></span>
                             <span class="statistics-import-file-copy">
                                 <strong id="statistics-import-file-name"></strong>
-                                <small id="statistics-import-file-meta"></small>
+                                <small class="statistics-import-file-meta">
+                                    <span id="statistics-import-file-format" class="statistics-import-file-format"></span>
+                                    <span id="statistics-import-file-size"></span>
+                                </small>
                             </span>
                             <button id="statistics-import-remove" type="button" aria-label="Quitar archivo" title="Quitar archivo">
                                 <i class="fas fa-times" aria-hidden="true"></i>
@@ -241,16 +299,15 @@
                     </button>
                 </footer>
         </x-ui.dialog>
-    </div>
 
 @endsection
 
 @push('scripts')
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    function notifyDeaths(message, type = 'success', duration = 3500) {
+    function notifyDeaths(message, type = 'success', duration = 3500, options = {}) {
         if (typeof window.showToast === 'function') {
-            window.showToast(message, type, duration);
+            window.showToast(message, type, duration, options);
             return;
         }
 
@@ -373,7 +430,8 @@ document.addEventListener('DOMContentLoaded', function () {
     var importRemove = document.getElementById('statistics-import-remove');
     var importFile = document.getElementById('statistics-import-file');
     var importFileName = document.getElementById('statistics-import-file-name');
-    var importFileMeta = document.getElementById('statistics-import-file-meta');
+    var importFileFormat = document.getElementById('statistics-import-file-format');
+    var importFileSize = document.getElementById('statistics-import-file-size');
     var importError = document.getElementById('statistics-import-error');
     var importErrorText = document.getElementById('statistics-import-error-text');
     var importDefault = importSubmit ? importSubmit.querySelector('[data-import-default]') : null;
@@ -385,6 +443,34 @@ document.addEventListener('DOMContentLoaded', function () {
     var deathImportAwaitingDiscard = false;
     var importContinuationReturnUrl = null;
     var importHistoryPath = new URL(@json(route('statistic.import-history-view')), window.location.origin).pathname;
+    var importDocumentOverflow = null;
+
+    function lockDeathImportDocument() {
+        if (importDocumentOverflow) return;
+
+        var documentSurface = document.querySelector('.app-document-surface');
+        importDocumentOverflow = {
+            html: document.documentElement.style.overflow,
+            body: document.body.style.overflow,
+            surface: documentSurface ? documentSurface.style.overflow : null
+        };
+
+        document.documentElement.style.overflow = 'hidden';
+        document.body.style.overflow = 'hidden';
+        if (documentSurface) documentSurface.style.overflow = 'hidden';
+    }
+
+    function unlockDeathImportDocument() {
+        if (!importDocumentOverflow) return;
+
+        var documentSurface = document.querySelector('.app-document-surface');
+        document.documentElement.style.overflow = importDocumentOverflow.html;
+        document.body.style.overflow = importDocumentOverflow.body;
+        if (documentSurface && importDocumentOverflow.surface !== null) {
+            documentSurface.style.overflow = importDocumentOverflow.surface;
+        }
+        importDocumentOverflow = null;
+    }
 
     function setDeathImportError(message) {
         if (!importError) return;
@@ -403,7 +489,8 @@ document.addEventListener('DOMContentLoaded', function () {
         if (fileInput) fileInput.value = '';
         if (importFile) importFile.classList.add('hidden');
         if (importFileName) importFileName.textContent = '';
-        if (importFileMeta) importFileMeta.textContent = '';
+        if (importFileFormat) importFileFormat.textContent = '';
+        if (importFileSize) importFileSize.textContent = '';
         if (importSubmit) importSubmit.disabled = true;
         setDeathImportError('');
     }
@@ -428,10 +515,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
         selectedImportFile = file;
         if (importFileName) importFileName.textContent = file.name;
-        if (importFileMeta) {
-            var extension = file.name.split('.').pop().toUpperCase();
-            importFileMeta.textContent = extension + ' · ' + formatDeathImportSize(file.size);
-        }
+        var extension = file.name.split('.').pop().toUpperCase();
+        if (importFileFormat) importFileFormat.textContent = extension;
+        if (importFileSize) importFileSize.textContent = formatDeathImportSize(file.size);
         if (importFile) importFile.classList.remove('hidden');
         if (importSubmit) importSubmit.disabled = false;
         importSubmit?.focus();
@@ -490,6 +576,7 @@ document.addEventListener('DOMContentLoaded', function () {
         importDialog.classList.add('flex');
         importDialog.setAttribute('aria-hidden', 'false');
         document.body.classList.add('statistics-import-dialog-open');
+        lockDeathImportDocument();
         window.requestAnimationFrame(function () {
             importDialog.classList.add('is-open');
             dropArea?.focus();
@@ -506,6 +593,7 @@ document.addEventListener('DOMContentLoaded', function () {
             importDialog.classList.remove('flex', 'is-closing');
             importDialog.setAttribute('aria-hidden', 'true');
             document.body.classList.remove('statistics-import-dialog-open');
+            unlockDeathImportDocument();
             resetDeathImportSelection();
             if (importPreviousFocus && document.contains(importPreviousFocus)) importPreviousFocus.focus();
         }, reduceMotion ? 0 : 120);
@@ -662,12 +750,70 @@ document.addEventListener('DOMContentLoaded', function () {
                 var changedExisting = typeof json.changed_existing !== 'undefined' ? Number(json.changed_existing) : 0;
 
                 var msg = failed > 0
-                    ? 'Importación finalizada con observaciones: ' + imported + ' ' + pluralizeEs(imported, 'registro guardado', 'registros guardados') + ' y ' + failed + ' ' + pluralizeEs(failed, 'con error', 'con errores') + '.'
-                    : 'Importación finalizada: ' + imported + ' ' + pluralizeEs(imported, 'registro guardado', 'registros guardados') + '.';
-                if (skippedDuplicates > 0) msg += ' ' + skippedDuplicates + ' ' + pluralizeEs(skippedDuplicates, 'folio existente omitido', 'folios existentes omitidos') + '.';
-                if (changedExisting > 0) msg += ' ' + changedExisting + ' ' + pluralizeEs(changedExisting, 'folio existente con cambios detectado', 'folios existentes con cambios detectados') + '.';
-                if (failed > 0 || changedExisting > 0) msg += ' Revisa el historial.';
-                notifyDeaths(msg, (failed > 0 || changedExisting > 0) ? 'warning' : 'success', 5000);
+                    ? 'Importación finalizada con errores'
+                    : (changedExisting > 0 ? 'Importación finalizada con diferencias' : 'Importación finalizada');
+                var summaryParts = [];
+
+                if (imported > 0) {
+                    summaryParts.push(imported + ' ' + pluralizeEs(imported, 'registro guardado', 'registros guardados'));
+                }
+
+                if (failed > 0) {
+                    summaryParts.push(failed === 1
+                        ? '1 registro no se guardó'
+                        : failed + ' registros no se guardaron');
+                }
+
+                if (skippedDuplicates > 0) {
+                    summaryParts.push(skippedDuplicates + ' ' + pluralizeEs(skippedDuplicates, 'folio existente omitido', 'folios existentes omitidos'));
+                }
+
+                if (changedExisting > 0) {
+                    summaryParts.push(changedExisting + ' ' + pluralizeEs(changedExisting, 'folio existente con cambios', 'folios existentes con cambios'));
+                }
+
+                if (summaryParts.length === 0) {
+                    summaryParts.push('No se guardaron registros');
+                }
+
+                var importSummary = summaryParts.join(' · ') + '.';
+                var importId = Number(json.import_id || 0);
+                var reviewAction = null;
+
+                if (importId > 0 && failed > 0) {
+                    reviewAction = {
+                        label: 'Revisar errores',
+                        onClick: function () {
+                            window.location.href = @json(route('statistic.failed-imports-view', ['importId' => '__IMPORT_ID__']))
+                                .replace('__IMPORT_ID__', String(importId));
+                        }
+                    };
+                } else if (importId > 0 && changedExisting > 0) {
+                    reviewAction = {
+                        label: 'Revisar diferencias',
+                        onClick: function () {
+                            window.location.href = @json(route('statistic.import-differences-view', ['importId' => '__IMPORT_ID__']))
+                                .replace('__IMPORT_ID__', String(importId));
+                        }
+                    };
+                } else if ((failed > 0 || changedExisting > 0) && importId <= 0) {
+                    reviewAction = {
+                        label: 'Ver historial',
+                        onClick: function () {
+                            window.location.href = @json(route('statistic.import-history-view'));
+                        }
+                    };
+                }
+
+                notifyDeaths(
+                    msg,
+                    (failed > 0 || changedExisting > 0) ? 'warning' : 'success',
+                    reviewAction ? 8000 : 5000,
+                    {
+                        description: importSummary,
+                        ...(reviewAction ? { action: reviewAction } : {})
+                    }
+                );
                 // Reload DataTables instead of full page reload
                 if (window.deathsTable) {
                     window.deathsTable.ajax.reload();
@@ -699,7 +845,36 @@ document.addEventListener('DOMContentLoaded', function () {
     const deathsTableStorageScope = '{{ auth()->id() }}';
     const deathsTableContextKey = `sistema-sec-tam.deaths-table-context.v1.${deathsTableStorageScope}`;
     const deathsTableRestoreIntentKey = `sistema-sec-tam.deaths-table-restore-intent.v1.${deathsTableStorageScope}`;
+    const deathsTableSnapshotKey = `sistema-sec-tam.deaths-table-snapshot.v1.${deathsTableStorageScope}`;
     const deathsRestoreIntentTtl = 30 * 60 * 1000;
+
+    function removeDeathsTableRestoreSnapshot() {
+        window.clearTimeout(window.deathsTableSnapshotFallback);
+        document.getElementById('deaths-table-restore-snapshot')?.remove();
+        const card = document.querySelector('.statistics-table-card');
+        card?.style.removeProperty('height');
+        card?.style.removeProperty('overflow');
+    }
+
+    function saveDeathsTableRenderSnapshot() {
+        const card = document.querySelector('.statistics-table-card');
+        if (!card || document.getElementById('deaths-table-restore-snapshot')) return;
+
+        try {
+            const clone = card.cloneNode(true);
+            clone.querySelectorAll('.users-row-menu:not(.hidden)').forEach(menu => menu.classList.add('hidden'));
+            sessionStorage.setItem(deathsTableSnapshotKey, JSON.stringify({
+                target: `${window.location.pathname}${window.location.search}`,
+                savedAt: Date.now(),
+                height: card.offsetHeight,
+                html: clone.outerHTML
+            }));
+        } catch (error) {
+            // La tabla sigue funcionando si el almacenamiento no está disponible.
+        }
+    }
+
+    window.saveDeathsTableRenderSnapshot = saveDeathsTableRenderSnapshot;
 
     function readDeathsTableContext() {
         try {
@@ -1114,6 +1289,7 @@ document.addEventListener('DOMContentLoaded', function () {
             },
             error: function(xhr, error, thrown) {
                 console.error('DataTables AJAX error:', error, thrown);
+                removeDeathsTableRestoreSnapshot();
                 settleAnalysisCount(null);
                 setDeathsRefreshing(false, 'No se pudieron cargar los datos');
                 deathsSearchControl?.classList.remove('is-searching');
@@ -1183,6 +1359,10 @@ document.addEventListener('DOMContentLoaded', function () {
             updateCustomInfoDeaths(this.api());
             updateCustomPaginationDeaths(this.api());
             saveDeathsTableContext(this.api());
+            window.requestAnimationFrame(() => {
+                removeDeathsTableRestoreSnapshot();
+                saveDeathsTableRenderSnapshot();
+            });
             // Ensure bulk-delete visibility is refreshed after each draw
             try { toggleBulkDeleteButton(); } catch (e) { console.error('toggleBulkDeleteButton error', e); }
             // Uncheck header select-all when page changes (to avoid stale state)

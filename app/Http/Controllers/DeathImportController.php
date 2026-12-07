@@ -609,6 +609,7 @@ class DeathImportController extends Controller
 
         return response()->json([
             'ok' => true,
+            'import_id' => $importId,
             'total' => $rowsTotal,
             'imported' => $rowsImported,
             'failed' => $rowsFailed,

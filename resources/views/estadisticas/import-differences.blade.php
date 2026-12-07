@@ -24,7 +24,7 @@
                     <i class="fas {{ $isCompactReview ? 'fa-table-cells-large' : 'fa-table-list' }}" aria-hidden="true"></i>
                     {{ $isCompactReview ? 'Ver diseño actual' : 'Probar diseño optimizado' }}
                 </a>
-                <a href="{{ route('statistic.import-history-view') }}" class="users-page-create-btn">
+                <a href="{{ route('statistic.import-history-view') }}" class="users-page-create-btn" data-history-back="true" data-history-back-scope="imports">
                     <i class="fas fa-arrow-left" aria-hidden="true"></i>Volver al historial
                 </a>
             </x-slot:actions>

@@ -2423,9 +2423,9 @@
 
 .reports-type-badge {
   display: inline-flex;
-  min-height: 22px;
+  min-height: var(--ui-label-height, 22px);
   align-items: center;
-  padding: .18rem .48rem;
+  padding: var(--ui-label-padding-y, .18rem) var(--ui-label-padding-x, .48rem);
   border-left: 3px solid #64748b;
   border-radius: 5px;
   background: #f1f5f9;
@@ -3474,7 +3474,7 @@
   min-height: 20px;
   align-items: center;
   padding: .14rem .38rem;
-  border-radius: 4px;
+  border-radius: var(--ui-label-radius, 4px);
   background: #eff6ff;
   color: #1d4ed8;
   font-size: .62rem;
@@ -3782,17 +3782,17 @@
   display: inline-flex;
   width: auto;
   max-width: 13.5rem;
-  min-height: 22px;
+  min-height: var(--ui-label-height, 22px);
   align-items: center;
   overflow: hidden;
-  padding: .18rem .48rem;
+  padding: var(--ui-label-padding-y, .18rem) var(--ui-label-padding-x, .48rem);
   border: 1px solid color-mix(in srgb, var(--reports-category) 42%, transparent);
-  border-radius: 4px;
+  border-radius: var(--ui-label-radius, 4px);
   background: var(--reports-category-soft);
   color: var(--reports-category);
-  font-size: .66rem;
+  font-size: var(--ui-label-font-size, .7rem);
   font-weight: 600;
-  line-height: 1.2;
+  line-height: var(--ui-label-line-height, 1.2);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

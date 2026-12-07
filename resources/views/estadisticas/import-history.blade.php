@@ -57,6 +57,72 @@
             </div>
             <nav class="users-table-footer imports-table-footer flex flex-row flex-wrap items-center justify-between gap-3 p-4"><span id="dt-info" class="text-sm font-normal text-gray-500 flex-1 min-w-0 is-loading">Preparando tabla</span><div id="dt-pagination" class="flex-none"></div></nav>
         </div>
+        <script>
+            (function restoreImportsTableSnapshot() {
+                const scope = '{{ auth()->id() }}';
+                const snapshotKey = `sistema-sec-tam.imports-table-snapshot.v2.${scope}`;
+                const intentKey = `sistema-sec-tam.imports-table-restore-intent.v1.${scope}`;
+
+                try {
+                    const intent = JSON.parse(sessionStorage.getItem(intentKey) || 'null');
+                    const snapshot = JSON.parse(sessionStorage.getItem(snapshotKey) || 'null');
+                    const currentTarget = `${window.location.pathname}${window.location.search}`;
+                    const validIntent = intent
+                        && Number.isFinite(intent.createdAt)
+                        && Date.now() - intent.createdAt <= 30 * 60 * 1000
+                        && intent.target === currentTarget;
+                    const validSnapshot = snapshot
+                        && snapshot.target === currentTarget
+                        && Number.isFinite(snapshot.savedAt)
+                        && Date.now() - snapshot.savedAt <= 30 * 60 * 1000
+                        && typeof snapshot.html === 'string';
+
+                    if (!validIntent || !validSnapshot) return;
+
+                    if (typeof snapshot.tabsHtml === 'string' && snapshot.tabsHtml) {
+                        const tabsTemplate = document.createElement('template');
+                        tabsTemplate.innerHTML = snapshot.tabsHtml;
+                        const savedTabs = tabsTemplate.content.querySelector('.imports-view-tabs-shell');
+                        if (savedTabs) document.querySelector('.imports-view-tabs-shell')?.replaceWith(savedTabs);
+                    }
+
+                    if (typeof snapshot.overviewHtml === 'string' && snapshot.overviewHtml) {
+                        const overviewTemplate = document.createElement('template');
+                        overviewTemplate.innerHTML = snapshot.overviewHtml;
+                        const savedOverview = overviewTemplate.content.querySelector('#imports-overview');
+                        if (savedOverview) document.getElementById('imports-overview')?.replaceWith(savedOverview);
+                    }
+
+                    const card = document.querySelector('.imports-table-card');
+                    if (!card) return;
+                    const template = document.createElement('template');
+                    template.innerHTML = snapshot.html;
+                    template.content.querySelectorAll('[id]').forEach(element => {
+                        element.removeAttribute('id');
+                    });
+                    template.content.querySelectorAll('a, button, input, select, textarea').forEach(element => {
+                        element.setAttribute('tabindex', '-1');
+                        element.setAttribute('aria-hidden', 'true');
+                    });
+
+                    const overlay = document.createElement('div');
+                    overlay.id = 'imports-table-restore-snapshot';
+                    overlay.className = 'users-table-restore-snapshot';
+                    overlay.setAttribute('aria-hidden', 'true');
+                    overlay.appendChild(template.content);
+                    card.style.height = `${Math.max(Number(snapshot.height) || 1, 1)}px`;
+                    card.style.overflow = 'hidden';
+                    card.appendChild(overlay);
+                    window.importsTableSnapshotFallback = window.setTimeout(() => {
+                        overlay.remove();
+                        card.style.removeProperty('height');
+                        card.style.removeProperty('overflow');
+                    }, 8000);
+                } catch (error) {
+                    try { sessionStorage.removeItem(snapshotKey); } catch (storageError) {}
+                }
+            })();
+        </script>
     </main>
 
 @endsection
@@ -64,10 +130,37 @@
 @push('scripts')
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    let currentPage = 1;
-    let perPage = 10;
+    const importsStorageScope = '{{ auth()->id() }}';
+    const importsSnapshotKey = `sistema-sec-tam.imports-table-snapshot.v2.${importsStorageScope}`;
+    const importsContextKey = `sistema-sec-tam.imports-table-context.v2.${importsStorageScope}`;
+    const importsIntentKey = `sistema-sec-tam.imports-table-restore-intent.v1.${importsStorageScope}`;
+    let restoreImportsContext = false;
+    let savedImportsContext = {};
+
+    try {
+        const intent = JSON.parse(sessionStorage.getItem(importsIntentKey) || 'null');
+        const currentTarget = `${window.location.pathname}${window.location.search}`;
+        restoreImportsContext = Boolean(intent
+            && Number.isFinite(intent.createdAt)
+            && Date.now() - intent.createdAt <= 30 * 60 * 1000
+            && intent.target === currentTarget);
+        sessionStorage.removeItem(importsIntentKey);
+        savedImportsContext = restoreImportsContext
+            ? JSON.parse(sessionStorage.getItem(importsContextKey) || '{}')
+            : {};
+    } catch (error) {
+        savedImportsContext = {};
+    }
+
+    let currentPage = Number.isInteger(Number(savedImportsContext.page)) && Number(savedImportsContext.page) > 0
+        ? Number(savedImportsContext.page)
+        : 1;
+    let perPage = [10, 25, 50, 100].includes(Number(savedImportsContext.perPage))
+        ? Number(savedImportsContext.perPage)
+        : 10;
     let allImports = [];
     let filteredImports = [];
+    let importsHasRendered = false;
     const statisticsDataUrl = @json(route('statistic.data'));
     const importHistoryUrl = @json(route('statistic.import-history-view'));
     const importViewQueryValues = {
@@ -76,12 +169,107 @@ document.addEventListener('DOMContentLoaded', function () {
         fallidas: 'failed',
     };
     const requestedImportView = new URLSearchParams(window.location.search).get('vista');
-    let currentImportView = importViewQueryValues[requestedImportView] || 'active';
-    let currentOverviewFilter = null;
-    let currentSort = {
-        key: 'created_at',
-        direction: 'desc'
-    };
+    let currentImportView = savedImportsContext.view || importViewQueryValues[requestedImportView] || 'active';
+    let currentOverviewFilter = savedImportsContext.overviewFilter || null;
+    let currentSort = savedImportsContext.sort || { key: 'created_at', direction: 'desc' };
+
+    function removeImportsTableRestoreSnapshot() {
+        window.clearTimeout(window.importsTableSnapshotFallback);
+        document.getElementById('imports-table-restore-snapshot')?.remove();
+        const card = document.querySelector('.imports-table-card');
+        card?.style.removeProperty('height');
+        card?.style.removeProperty('overflow');
+    }
+
+    function saveImportsTableRenderSnapshot() {
+        const card = document.querySelector('.imports-table-card');
+        if (!card || document.getElementById('imports-table-restore-snapshot')) return;
+
+        try {
+            const clone = card.cloneNode(true);
+            clone.querySelectorAll('.users-row-menu:not(.hidden)').forEach(menu => menu.classList.add('hidden'));
+            const sourceControls = card.querySelectorAll('input, select, textarea');
+            const clonedControls = clone.querySelectorAll('input, select, textarea');
+            sourceControls.forEach((source, index) => {
+                const cloned = clonedControls[index];
+                if (!cloned) return;
+
+                if (source instanceof HTMLInputElement && ['checkbox', 'radio'].includes(source.type)) {
+                    cloned.checked = source.checked;
+                    cloned.toggleAttribute('checked', source.checked);
+                    return;
+                }
+
+                if (source instanceof HTMLSelectElement) {
+                    Array.from(cloned.options).forEach((option, optionIndex) => {
+                        option.selected = Boolean(source.options[optionIndex]?.selected);
+                        option.toggleAttribute('selected', option.selected);
+                    });
+                    return;
+                }
+
+                if (source instanceof HTMLTextAreaElement) {
+                    cloned.value = source.value;
+                    cloned.textContent = source.value;
+                    return;
+                }
+
+                cloned.value = source.value;
+                cloned.setAttribute('value', source.value);
+            });
+            const target = `${window.location.pathname}${window.location.search}`;
+            sessionStorage.setItem(importsSnapshotKey, JSON.stringify({
+                target,
+                savedAt: Date.now(),
+                height: card.offsetHeight,
+                html: clone.outerHTML,
+                tabsHtml: document.querySelector('.imports-view-tabs-shell')?.outerHTML || '',
+                overviewHtml: document.getElementById('imports-overview')?.outerHTML || ''
+            }));
+            sessionStorage.setItem(importsContextKey, JSON.stringify({
+                page: currentPage,
+                perPage,
+                search: document.getElementById('search-imports')?.value || '',
+                view: currentImportView,
+                overviewFilter: currentOverviewFilter,
+                sort: currentSort
+            }));
+        } catch (error) {
+            // El historial sigue funcionando si el almacenamiento no está disponible.
+        }
+    }
+
+    window.saveImportsTableRenderSnapshot = saveImportsTableRenderSnapshot;
+
+    function settleImportsTableSnapshot() {
+        window.requestAnimationFrame(() => {
+            removeImportsTableRestoreSnapshot();
+            saveImportsTableRenderSnapshot();
+        });
+    }
+
+    function applySavedImportsContextToControls() {
+        if (!restoreImportsContext) return;
+
+        const search = document.getElementById('search-imports');
+        const pageSize = document.getElementById('per-page-imports');
+        const pageSizeLabel = document.getElementById('per-page-imports-label');
+        const pageSizeMenu = document.getElementById('per-page-imports-menu');
+
+        if (search && typeof savedImportsContext.search === 'string') {
+            search.value = savedImportsContext.search;
+        }
+
+        if (pageSize) pageSize.value = String(perPage);
+        if (pageSizeLabel) pageSizeLabel.textContent = String(perPage);
+        pageSizeMenu?.querySelectorAll('[data-value]').forEach(option => {
+            const isSelected = option.dataset.value === String(perPage);
+            option.classList.toggle('is-active', isSelected);
+            option.setAttribute('aria-selected', String(isSelected));
+        });
+
+        updateSearchButton();
+    }
 
     function syncImportViewUrl() {
         const queryValue = {
@@ -134,12 +322,48 @@ document.addEventListener('DOMContentLoaded', function () {
         </div></td></tr>`;
     }
 
+    function importsEmptyViewRow(view, historyIsEmpty = false) {
+        if (historyIsEmpty) {
+            return `<tr class="users-table-state-row users-table-state-row--empty"><td colspan="6"><div class="users-table-state users-table-state--empty" role="status">
+                <i class="fas fa-table-list" aria-hidden="true"></i>
+                <strong>Aún no hay importaciones</strong>
+                <span>Importe un archivo de defunciones para comenzar.</span>
+                <a class="users-page-create-btn imports-empty-action" href="${escapeHtml(importContinuationUrl('nuevamente', 'active'))}" data-imports-table-return="${escapeHtml(`${window.location.pathname}${window.location.search}`)}">
+                    <i class="fas fa-file-import" aria-hidden="true"></i>
+                    <span>Importar primer archivo</span>
+                </a>
+            </div></td></tr>`;
+        }
+
+        const emptyStates = {
+            active: {
+                title: 'No hay importaciones activas',
+                message: 'Las cargas que revierta permanecerán disponibles en la pestaña Revertidas.',
+            },
+            reversed: {
+                title: 'No hay importaciones revertidas',
+                message: 'Las importaciones que revierta aparecerán aquí.',
+            },
+            failed: {
+                title: 'No hay importaciones fallidas',
+                message: 'Las cargas que no puedan procesarse aparecerán aquí.',
+            },
+        };
+        const state = emptyStates[view] || emptyStates.active;
+
+        return `<tr class="users-table-state-row users-table-state-row--empty"><td colspan="6"><div class="users-table-state users-table-state--empty" role="status">
+            <i class="fas fa-table-list" aria-hidden="true"></i>
+            <strong>${state.title}</strong>
+            <span>${state.message}</span>
+        </div></td></tr>`;
+    }
+
     function setImportsTableLoading(isLoading) {
         const card = document.querySelector('.imports-table-card');
         card?.classList.toggle('is-refreshing', isLoading);
         const status = document.getElementById('imports-table-status');
         if (status) status.textContent = isLoading ? 'Actualizando historial de importaciones' : '';
-        if (!isLoading) return;
+        if (!isLoading || importsHasRendered) return;
         const tbody = document.getElementById('imports-tbody');
         if (!tbody) return;
 
@@ -147,6 +371,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function showImportsLoadError() {
+        removeImportsTableRestoreSnapshot();
         allImports = [];
         filteredImports = [];
         currentPage = 1;
@@ -459,7 +684,7 @@ document.addEventListener('DOMContentLoaded', function () {
             importViewTabs[nextIndex]?.click();
         });
     });
-    updateImportViewTabs();
+    if (!restoreImportsContext) updateImportViewTabs();
 
     // Helper function to apply filters
     function applyFilters() {
@@ -882,7 +1107,8 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     function loadImports() {
-        setImportsTableLoading(true);
+        const isRestoringSnapshot = Boolean(document.getElementById('imports-table-restore-snapshot'));
+        if (!isRestoringSnapshot) setImportsTableLoading(true);
         const url = '{{ route("statistic.import-history") }}?per_page=5000';
         fetch(url, {
             headers: {
@@ -894,13 +1120,15 @@ document.addEventListener('DOMContentLoaded', function () {
             if (json.ok && json.data && json.data.data) {
                 allImports = json.data.data;
                 window.syncImportUserFilterOptions?.(allImports);
+                applySavedImportsContextToControls();
                 updateImportOverview(allImports);
                 updateImportViewTabs();
                 filterImports();
                 sortImports();
                 updateSortUI();
-                currentPage = 1;
+                if (!restoreImportsContext) currentPage = 1;
                 renderTable();
+                restoreImportsContext = false;
             } else {
                 showError('No se pudieron cargar las importaciones.');
                 showImportsLoadError();
@@ -1071,9 +1299,9 @@ document.addEventListener('DOMContentLoaded', function () {
             }
 
             return metric.modifier === 'imports-result-correction'
-                ? `<a class="imports-result-badge ${metric.modifier}" href="/estadisticas/importaciones/${imp.id}/registros-fallidos" title="Abrir los registros que requieren corrección">${content}<i class="fas fa-arrow-right" aria-hidden="true"></i></a>`
+                ? `<a class="imports-result-badge ${metric.modifier}" href="/estadisticas/importaciones/${imp.id}/registros-fallidos" data-imports-table-return="${escapeHtml(`${window.location.pathname}${window.location.search}`)}" title="Abrir los registros que requieren corrección">${content}<i class="fas fa-arrow-right" aria-hidden="true"></i></a>`
                 : (metric.modifier === 'imports-result-different'
-                    ? `<a class="imports-result-badge ${metric.modifier}" href="/estadisticas/importaciones/${imp.id}/diferencias" title="Revisar las diferencias detectadas">${content}<i class="fas fa-arrow-right" aria-hidden="true"></i></a>`
+                    ? `<a class="imports-result-badge ${metric.modifier}" href="/estadisticas/importaciones/${imp.id}/diferencias" data-imports-table-return="${escapeHtml(`${window.location.pathname}${window.location.search}`)}" title="Revisar las diferencias detectadas">${content}<i class="fas fa-arrow-right" aria-hidden="true"></i></a>`
                     : `<span class="imports-result-badge ${metric.modifier}" title="${metric.title}">${content}</span>`);
         }).join('');
 
@@ -1086,15 +1314,21 @@ document.addEventListener('DOMContentLoaded', function () {
         updateImportViewTabs();
 
         if (filteredImports.length === 0) {
+            const historyIsEmpty = allImports.length === 0;
+            const importsInCurrentView = allImports.filter(item => getImportView(item) === currentImportView);
             const emptyMessages = {
                 active: 'No hay importaciones activas que coincidan con la búsqueda y los filtros.',
                 reversed: 'No hay importaciones revertidas que coincidan con la búsqueda y los filtros.',
                 failed: 'No hay importaciones fallidas que coincidan con la búsqueda y los filtros.',
             };
-            tbody.innerHTML = importsMessageRow(emptyMessages[currentImportView]);
+            tbody.innerHTML = importsInCurrentView.length === 0
+                ? importsEmptyViewRow(currentImportView, historyIsEmpty)
+                : importsMessageRow(emptyMessages[currentImportView]);
             updatePaginationInfo();
             renderPagination();
             clearVisibleImportSelection();
+            importsHasRendered = true;
+            settleImportsTableSnapshot();
             return;
         }
 
@@ -1182,9 +1416,9 @@ document.addEventListener('DOMContentLoaded', function () {
             const correctedFileReasons = ['Faltan columnas requeridas', 'Archivo dañado o no compatible'];
             const failedImportMode = correctedFileReasons.includes(failureReason) ? 'corregido' : 'nuevamente';
             const continuationAction = currentImportView === 'reversed'
-                ? `<a role="menuitem" class="users-row-menu-item" href="${escapeHtml(importContinuationUrl('nuevamente', 'reversed'))}"><i class="fas fa-file-import users-row-menu-icon" aria-hidden="true"></i><span>Volver a importar</span></a>`
+                ? `<a role="menuitem" class="users-row-menu-item" href="${escapeHtml(importContinuationUrl('nuevamente', 'reversed'))}" data-imports-table-return="${escapeHtml(`${window.location.pathname}${window.location.search}`)}"><i class="fas fa-file-import users-row-menu-icon" aria-hidden="true"></i><span>Volver a importar</span></a>`
                 : (currentImportView === 'failed'
-                    ? `<a role="menuitem" class="users-row-menu-item" href="${escapeHtml(importContinuationUrl(failedImportMode, 'failed'))}"><i class="fas ${failedImportMode === 'corregido' ? 'fa-file-circle-check' : 'fa-rotate-right'} users-row-menu-icon" aria-hidden="true"></i><span>${failedImportMode === 'corregido' ? 'Importar corrección' : 'Volver a importar'}</span></a>`
+                    ? `<a role="menuitem" class="users-row-menu-item" href="${escapeHtml(importContinuationUrl(failedImportMode, 'failed'))}" data-imports-table-return="${escapeHtml(`${window.location.pathname}${window.location.search}`)}"><i class="fas ${failedImportMode === 'corregido' ? 'fa-file-circle-check' : 'fa-rotate-right'} users-row-menu-icon" aria-hidden="true"></i><span>${failedImportMode === 'corregido' ? 'Importar corrección' : 'Volver a importar'}</span></a>`
                     : '');
             row.innerHTML = `
                 ${selectionCell}
@@ -1193,8 +1427,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 <td class="imports-result-column"><div class="imports-result-cell">${renderImportResult(imp)}</div></td>
                 <td class="imports-status-cell"><div class="imports-status-wrap"><div class="imports-status ${statusClass}" title="${escapeHtml(statusHelp)}" aria-label="${statusText}. ${escapeHtml(statusHelp)}"><span class="imports-status-dot" aria-hidden="true"></span><span>${statusText}</span></div>${statusNote ? `<small class="imports-status-note">${statusNote}</small>` : ''}</div></td>
                 <td class="dt-actions-cell imports-actions-cell"><div class="users-row-menu-wrap"><button type="button" class="users-row-menu-button" data-import-menu-toggle aria-haspopup="menu" aria-expanded="false" aria-label="Acciones de ${escapeHtml(imp.original_name)}"><i class="fas fa-ellipsis-v" aria-hidden="true"></i></button><div class="users-row-menu hidden" data-import-action-menu role="menu">
-                    ${currentImportView === 'active' && failedRows > 0 ? `<a role="menuitem" class="users-row-menu-item" href="/estadisticas/importaciones/${imp.id}/registros-fallidos"><i class="fas fa-exclamation-circle users-row-menu-icon" aria-hidden="true"></i><span>Revisar y corregir</span></a>` : ''}
-                    ${currentImportView === 'active' && pendingDifferenceRows > 0 ? `<a role="menuitem" class="users-row-menu-item" href="/estadisticas/importaciones/${imp.id}/diferencias"><i class="fas fa-code-compare users-row-menu-icon" aria-hidden="true"></i><span>Revisar diferencias</span></a>` : ''}
+                    ${currentImportView === 'active' && failedRows > 0 ? `<a role="menuitem" class="users-row-menu-item" href="/estadisticas/importaciones/${imp.id}/registros-fallidos" data-imports-table-return="${escapeHtml(`${window.location.pathname}${window.location.search}`)}"><i class="fas fa-exclamation-circle users-row-menu-icon" aria-hidden="true"></i><span>Revisar y corregir</span></a>` : ''}
+                    ${currentImportView === 'active' && pendingDifferenceRows > 0 ? `<a role="menuitem" class="users-row-menu-item" href="/estadisticas/importaciones/${imp.id}/diferencias" data-imports-table-return="${escapeHtml(`${window.location.pathname}${window.location.search}`)}"><i class="fas fa-code-compare users-row-menu-icon" aria-hidden="true"></i><span>Revisar diferencias</span></a>` : ''}
                     ${currentImportView === 'active' ? `<button type="button" role="menuitem" class="users-row-menu-item${isReversalBlocked ? ' is-reversal-blocked' : ''}" data-reverse-import="${imp.id}" title="${escapeHtml(reverseActionTitle)}" aria-label="${escapeHtml(isReversalBlocked ? `Revertir, bloqueado. ${reverseActionTitle}` : 'Revertir importación')}" ${canReverse ? '' : 'disabled'}><i class="fas ${isReversalBlocked ? 'fa-lock' : 'fa-undo'} users-row-menu-icon" aria-hidden="true"></i><span>${isReversalBlocked ? 'Revertir (bloqueado)' : 'Revertir'}</span></button>` : ''}
                     ${continuationAction}
                     ${canDeleteHistory ? `<button type="button" role="menuitem" class="users-row-menu-item users-row-menu-item-danger" data-delete-import="${imp.id}" title="${escapeHtml(deleteHistoryTitle)}"><i class="fas fa-trash users-row-menu-icon" aria-hidden="true"></i><span>Eliminar historial</span></button>` : ''}
@@ -1208,6 +1442,8 @@ document.addEventListener('DOMContentLoaded', function () {
         updateSearchButton();
         clearVisibleImportSelection();
         document.getElementById('imports-table-status').textContent = `${pageImports.length} importaciones mostradas`;
+        importsHasRendered = true;
+        settleImportsTableSnapshot();
     }
 
     function updateSearchButton() {

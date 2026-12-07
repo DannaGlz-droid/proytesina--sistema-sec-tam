@@ -106,6 +106,7 @@
             toast.appendChild(content);
 
             if (options.action?.label && typeof options.action.onClick === 'function') {
+                toast.classList.add('has-action');
                 const action = document.createElement('button');
                 action.type = 'button';
                 action.className = 'app-toast-action';

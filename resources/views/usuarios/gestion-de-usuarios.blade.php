@@ -89,7 +89,7 @@
                         </x-ui.data-table.panel>
                         <script>
                             (function restoreUsersTableSnapshot() {
-                                const snapshotKey = 'sistema-sec-tam.users-table-snapshot.v1.{{ auth()->id() }}';
+                                const snapshotKey = 'sistema-sec-tam.users-table-snapshot.v2.{{ auth()->id() }}';
                                 const dataCacheKey = 'sistema-sec-tam.users-table-data.v1.{{ auth()->id() }}';
                                 const restoreIntentKey = 'sistema-sec-tam.users-table-restore-intent.v1.{{ auth()->id() }}';
 
@@ -135,7 +135,14 @@
 
                                     const template = document.createElement('template');
                                     template.innerHTML = snapshot.html;
-                                    template.content.querySelectorAll('[id]').forEach((element) => element.removeAttribute('id'));
+                                    const snapshotTable = template.content.querySelector('#users-table');
+                                    snapshotTable?.classList.add('users-table-snapshot-table');
+                                    template.content.querySelectorAll('[id]').forEach((element) => {
+                                        // La tabla conserva temporalmente su id para recibir exactamente
+                                        // las mismas reglas de geometría que la tabla visible. El resto de
+                                        // identificadores se elimina para no duplicar controles asociados.
+                                        if (element !== snapshotTable) element.removeAttribute('id');
+                                    });
                                     template.content.querySelectorAll('a, button, input, select, textarea').forEach((element) => {
                                         element.setAttribute('tabindex', '-1');
                                         element.setAttribute('aria-hidden', 'true');
@@ -146,11 +153,13 @@
                                     overlay.className = 'users-table-restore-snapshot';
                                     overlay.setAttribute('aria-hidden', 'true');
                                     overlay.appendChild(template.content);
-                                    card.style.minHeight = `${Math.max(Number(snapshot.height) || 0, card.offsetHeight)}px`;
+                                    card.style.height = `${Math.max(Number(snapshot.height) || 1, 1)}px`;
+                                    card.style.overflow = 'hidden';
                                     card.appendChild(overlay);
                                     window.usersTableSnapshotFallback = window.setTimeout(() => {
                                         overlay.remove();
-                                        card.style.removeProperty('min-height');
+                                        card.style.removeProperty('height');
+                                        card.style.removeProperty('overflow');
                                     }, 8000);
                                 } catch (error) {
                                     window.shouldRestoreUsersTableState = false;
@@ -435,7 +444,7 @@
             });
 
             const usersTableDataCacheKey = 'sistema-sec-tam.users-table-data.v1.{{ auth()->id() }}';
-            const usersTableSnapshotKey = 'sistema-sec-tam.users-table-snapshot.v1.{{ auth()->id() }}';
+            const usersTableSnapshotKey = 'sistema-sec-tam.users-table-snapshot.v2.{{ auth()->id() }}';
             const usersTableDataCacheTtl = 5 * 60 * 1000;
 
     @if(session('invalidate_users_table_cache') || session('revalidate_users_table_cache'))
@@ -480,7 +489,9 @@
             function removeUsersTableRestoreSnapshot() {
                 window.clearTimeout(window.usersTableSnapshotFallback);
                 document.getElementById('users-table-restore-snapshot')?.remove();
-                document.querySelector('.users-table-card')?.style.removeProperty('min-height');
+                const card = document.querySelector('.users-table-card');
+                card?.style.removeProperty('height');
+                card?.style.removeProperty('overflow');
             }
 
             function saveUsersTableRenderSnapshot() {
@@ -520,6 +531,8 @@
                     // The data cache still avoids network waiting if the visual snapshot cannot be stored.
                 }
             }
+
+            window.saveUsersTableRenderSnapshot = saveUsersTableRenderSnapshot;
 
             function usersPipeline(opts) {
                 const conf = $.extend({
@@ -605,6 +618,7 @@
                             },
                             error: function(xhr, error, thrown) {
                                 console.error('DataTables AJAX error:', error, thrown);
+                                removeUsersTableRestoreSnapshot();
                                 renderUsersTableState('error');
                                 usersTableCard.removeClass('is-refreshing');
                             }
@@ -856,8 +870,6 @@
 
             $('#users-table').one('init.dt', function() {
                 usersTableHasRendered = true;
-                removeUsersTableRestoreSnapshot();
-                window.requestAnimationFrame(saveUsersTableRenderSnapshot);
             });
 
             // Initialize DataTables with server-side processing
@@ -942,7 +954,10 @@
                     updateCustomInfo(this.api());
                     updateCustomPagination(this.api());
                     saveUsersTableContext(this.api());
-                    window.requestAnimationFrame(saveUsersTableRenderSnapshot);
+                    window.requestAnimationFrame(() => {
+                        removeUsersTableRestoreSnapshot();
+                        saveUsersTableRenderSnapshot();
+                    });
                     try {
                         clearVisibleUserSelection();
                     } catch (e) {
@@ -973,6 +988,13 @@
                 table.column(11).visible(true, false); // Fecha alta
                 table.column(9).visible(true, false);  // Cargo
                 table.columns.adjust();
+
+                // Mantener la copia anterior cubriendo la tabla hasta el mismo
+                // cuadro en que DataTables ya tenga su geometría definitiva.
+                // Así el navegador nunca pinta el estado intermedio.
+                if (!document.getElementById('users-table-restore-snapshot')) {
+                    window.requestAnimationFrame(saveUsersTableRenderSnapshot);
+                }
             }
 
             let usersResponsiveTimer = null;

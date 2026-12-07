@@ -894,6 +894,11 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
     background: var(--ui-surface-section) !important;
 }
 
+.users-management-page.statistics-import-history-page .imports-table-card .imports-empty-action {
+    margin-top: 1rem;
+    text-decoration: none;
+}
+
 .statistics-import-history-page .imports-table-footer #dt-info {
     color: #334155;
     font-size: .875rem;
@@ -1380,16 +1385,17 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
 .statistics-import-history-page .imports-result-badge {
     display: inline-flex;
     min-width: 0;
-    min-height: 1.55rem;
+    min-height: var(--ui-label-height, 22px);
     align-items: center;
     gap: .22rem;
-    padding: .2rem .48rem;
+    padding: var(--ui-label-padding-y, .18rem) var(--ui-label-padding-x, .48rem);
     border: 1px solid #dfe4ea;
-    border-radius: .35rem;
+    border-radius: var(--ui-label-radius, 4px);
     background: #f5f6f8;
     color: #596579;
-    font-size: .66rem;
-    line-height: 1.15;
+    font-size: var(--ui-label-font-size, .7rem);
+    font-weight: 500;
+    line-height: var(--ui-label-line-height, 1.2);
     text-decoration: none;
     white-space: nowrap;
 }
@@ -1658,10 +1664,6 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
 
     .statistics-import-history-page .imports-origin-cell {
         grid-template-columns: minmax(0, 1fr);
-    }
-
-    .statistics-import-history-page .imports-result-badge {
-        font-size: .68rem;
     }
 
     .statistics-import-history-page .imports-status-wrap {
@@ -6939,3 +6941,4 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
     > .import-difference-accordion-trigger {
     background: #f2f8f4;
 }
+

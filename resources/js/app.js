@@ -286,7 +286,7 @@ function isPlainPrimaryNavigation(event, link) {
 window.addEventListener('pageshow', (event) => {
     if (!event.persisted) return;
 
-    ['users', 'deaths'].forEach((tableScope) => {
+    ['users', 'deaths', 'imports'].forEach((tableScope) => {
         try {
             const restoreIntentKey = tableRestoreIntentKey(tableScope);
             const restoreIntent = JSON.parse(sessionStorage.getItem(restoreIntentKey) || 'null');
@@ -314,11 +314,13 @@ window.navigateBackOrVisit = function navigateBackOrVisit(targetHref) {
 document.addEventListener('click', (event) => {
     const preserveLink = event.target.closest('a[data-users-table-return]');
     if (preserveLink && isPlainPrimaryNavigation(event, preserveLink)) {
+        window.saveUsersTableRenderSnapshot?.();
         markTableHistoryReturn(preserveLink.dataset.usersTableReturn);
     }
 
     const preserveDeathsLink = event.target.closest('a[data-deaths-table-return]');
     if (preserveDeathsLink && isPlainPrimaryNavigation(event, preserveDeathsLink)) {
+        window.saveDeathsTableRenderSnapshot?.();
         const returnUrl = new URL(preserveDeathsLink.dataset.deathsTableReturn, window.location.href);
         const destinationUrl = new URL(preserveDeathsLink.href, window.location.href);
         const currentReturnTarget = `${window.location.pathname}${window.location.search}`;
@@ -326,6 +328,12 @@ document.addEventListener('click', (event) => {
         destinationUrl.searchParams.set('return_to', currentReturnTarget);
         preserveDeathsLink.href = destinationUrl.toString();
         markTableHistoryReturn(`${returnUrl.pathname}${window.location.search}`, 'deaths');
+    }
+
+    const preserveImportsLink = event.target.closest('a[data-imports-table-return]');
+    if (preserveImportsLink && isPlainPrimaryNavigation(event, preserveImportsLink)) {
+        window.saveImportsTableRenderSnapshot?.();
+        markTableHistoryReturn(preserveImportsLink.dataset.importsTableReturn, 'imports');
     }
 
     const link = event.target.closest('a[data-history-back="true"]');

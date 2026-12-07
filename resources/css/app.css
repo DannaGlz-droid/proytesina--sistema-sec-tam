@@ -841,6 +841,12 @@
 	--ui-required: var(--ui-danger);
 	--ui-radius-control: 7px;
 	--ui-radius-panel: 10px;
+	--ui-label-height: 22px;
+	--ui-label-radius: 4px;
+	--ui-label-padding-y: 0.18rem;
+	--ui-label-padding-x: 0.48rem;
+	--ui-label-font-size: 0.7rem;
+	--ui-label-line-height: 1.2;
 	--brand-primary: #611132;
 	--brand-primary-hover: #4a0e26;
 	--brand-primary-soft: #f8f1f4;
@@ -5369,6 +5375,109 @@ html[data-ui-theme="tamaulipas-salud"] .app-document-surface {
 	box-shadow: none !important;
 }
 
+/* Import history restores a complete card while its live data hydrates. */
+.statistics-import-history-page .imports-table-card > .users-table-restore-snapshot {
+	inset: 0;
+	min-height: 100%;
+	overflow: hidden;
+}
+
+.statistics-import-history-page .imports-table-card.is-refreshing > .users-table-restore-snapshot .users-table-refresh-progress {
+	opacity: 0 !important;
+}
+
+/* Preserve the finalized users-table appearance while its history snapshot is visible. */
+.users-management-page .users-table-restore-snapshot .users-table-snapshot-table {
+	table-layout: fixed;
+	border-collapse: collapse;
+}
+
+.users-management-page .users-table-restore-snapshot .users-table-snapshot-table thead th {
+	padding-top: 0.48rem;
+	padding-bottom: 0.48rem;
+	border-top: 1px solid #e5e7eb;
+	border-bottom: 1px solid #e5e7eb;
+	background: #f3f4f6 !important;
+	color: #374151 !important;
+	font-family: 'Open Sans', sans-serif !important;
+	font-size: 0.7rem !important;
+	font-weight: 600 !important;
+	letter-spacing: 0 !important;
+	text-transform: none !important;
+}
+
+.users-management-page .users-table-restore-snapshot .users-table-snapshot-table tbody td {
+	padding-top: 0.48rem;
+	padding-bottom: 0.48rem;
+	border-bottom: 1px solid #f3f4f6;
+	color: #374151;
+	font-size: 0.74rem;
+}
+
+.users-management-page .users-table-restore-snapshot .users-table-snapshot-table tbody tr:nth-child(even) td {
+	background-color: #fafafa;
+}
+
+.users-management-page .users-table-restore-snapshot .users-table-snapshot-table tbody tr:last-child td {
+	border-bottom-color: #e5e7eb;
+}
+
+.users-management-page .users-table-restore-snapshot .users-table-snapshot-table input[type="checkbox"] {
+	width: 0.82rem;
+	height: 0.82rem;
+	border-color: #cbd5e1;
+	border-radius: 0.2rem;
+}
+
+.users-management-page .users-table-restore-snapshot .users-table-snapshot-table tbody .dt-role-cell > .app-category-tag {
+	display: inline-flex !important;
+	min-height: var(--ui-label-height, 22px);
+	align-items: center;
+	justify-content: center;
+	padding: var(--ui-label-padding-y, 0.18rem) var(--ui-label-padding-x, 0.48rem) !important;
+	border: 1px solid var(--category-tag-border) !important;
+	border-radius: var(--ui-label-radius, 4px) !important;
+	font-size: var(--ui-label-font-size, 0.7rem) !important;
+	font-weight: 600 !important;
+	line-height: var(--ui-label-line-height, 1.2) !important;
+}
+
+.users-management-page .users-table-restore-snapshot .users-table-snapshot-table tbody .dt-phone-cell,
+.users-management-page .users-table-restore-snapshot .users-table-snapshot-table tbody .dt-date-cell,
+.users-management-page .users-table-restore-snapshot .users-table-snapshot-table tbody .dt-last-session-cell,
+.users-management-page .users-table-restore-snapshot .users-table-snapshot-table tbody .dt-last-session-cell .dt-session-badge {
+	color: #475569;
+	font-size: 0.7rem !important;
+}
+
+.users-management-page .users-table-restore-snapshot .users-table-snapshot-table tbody .dt-last-session-cell .dt-session-badge {
+	display: inline-flex;
+	min-height: auto !important;
+	padding: 0 !important;
+	border: 0 !important;
+	border-radius: 0 !important;
+	background: transparent !important;
+	font-family: 'Open Sans', sans-serif;
+	font-weight: 500 !important;
+	line-height: 1.35;
+}
+
+.users-management-page .users-table-restore-snapshot .users-table-snapshot-table tbody .dt-last-session-cell .dt-session-online {
+	color: #047857 !important;
+}
+
+.users-management-page .users-table-restore-snapshot .users-table-snapshot-table tbody .dt-last-session-cell .dt-session-empty {
+	color: #64748b !important;
+	font-weight: 400 !important;
+}
+
+.users-management-page .users-table-restore-snapshot .users-table-snapshot-table td:last-child a,
+.users-management-page .users-table-restore-snapshot .users-table-snapshot-table td:last-child button {
+	border: 0 !important;
+	background: transparent !important;
+	box-shadow: none !important;
+}
+
 .users-management-page .users-table-card #users-table tbody {
 	transition: opacity 160ms ease;
 }
@@ -9617,6 +9726,25 @@ html[data-ui-theme="tamaulipas-salud"] .app-document-surface {
   overflow-wrap: anywhere;
 }
 
+.app-toast.has-action {
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    "icon content"
+    ". action";
+  align-items: start;
+  column-gap: 0.75rem;
+  row-gap: 0.55rem;
+}
+
+.app-toast.has-action .app-toast-icon {
+  grid-area: icon;
+  margin-top: 0.05rem;
+}
+
+.app-toast.has-action .app-toast-content {
+  grid-area: content;
+}
+
 .app-toast-action {
   align-self: center;
   min-height: 1.9rem;
@@ -9630,6 +9758,12 @@ html[data-ui-theme="tamaulipas-salud"] .app-document-surface {
   line-height: 1;
   white-space: nowrap;
   transition: background-color 150ms ease, transform 100ms ease;
+}
+
+.app-toast.has-action .app-toast-action {
+  grid-area: action;
+  justify-self: start;
+  align-self: start;
 }
 
 .app-toast-action:hover {
@@ -11328,62 +11462,79 @@ html[data-ui-theme="tamaulipas-salud"] .app-document-surface {
 
 /* Compact categorical labels, based on DataTables' example tags. */
 .app-category-tag {
-  display: inline-block;
+  --category-tag-bg: #e3e6ea;
+  --category-tag-border: #cfd5dc;
+  --category-tag-text: #3f4854;
+  display: inline-flex;
   max-width: 100%;
-  padding: 0.16rem 0.38rem;
-  border: 0;
-  border-radius: 0.25rem;
+  min-height: var(--ui-label-height, 22px);
+  align-items: center;
+  justify-content: center;
+  padding: var(--ui-label-padding-y, 0.18rem) var(--ui-label-padding-x, 0.48rem);
+  border: 1px solid var(--category-tag-border);
+  border-radius: var(--ui-label-radius, 4px);
+  background: var(--category-tag-bg);
+  color: var(--category-tag-text);
   font-family: 'Open Sans', sans-serif;
-  font-size: 0.72rem;
-  font-weight: 500;
-  line-height: 1.15;
+  font-size: var(--ui-label-font-size, 0.7rem);
+  font-weight: 600;
+  line-height: var(--ui-label-line-height, 1.2);
   text-align: center;
   white-space: nowrap;
 }
 
 .app-category-tag--admin {
-  background: #deddef;
-  color: #302d63;
+  --category-tag-bg: #f2f1f8;
+  --category-tag-border: #c9c6df;
+  --category-tag-text: #3f3a72;
 }
 
 .app-category-tag--coordinator {
-  background: #d4e8cc;
-  color: #254f2b;
+  --category-tag-bg: #eff6ec;
+  --category-tag-border: #bfd3b5;
+  --category-tag-text: #356a39;
 }
 
 .app-category-tag--operator {
-  background: #f4dfb5;
-  color: #6e4715;
+  --category-tag-bg: #fff7e8;
+  --category-tag-border: #e6cf9f;
+  --category-tag-text: #795514;
 }
 
 .app-category-tag--guest {
-  background: #f1d7df;
-  color: #713246;
+  --category-tag-bg: #faeef3;
+  --category-tag-border: #dfb7c5;
+  --category-tag-text: #7d2946;
 }
 
 .app-category-tag--neutral {
-  background: #e3e6ea;
-  color: #3f4854;
+  --category-tag-bg: #f3f4f6;
+  --category-tag-border: #d1d5db;
+  --category-tag-text: #475569;
 }
 
 /* Override legacy pill rules in the compact users table. */
 .users-management-page .users-table-card #users-table tbody .dt-role-cell > .app-category-tag {
-  display: inline-block !important;
-  min-height: 0;
-  padding: 0.16rem 0.38rem !important;
-  border-radius: 0.25rem !important;
-  font-size: 0.72rem !important;
-  font-weight: 500 !important;
-  line-height: 1.15 !important;
+  display: inline-flex !important;
+  min-height: var(--ui-label-height, 22px);
+  padding: var(--ui-label-padding-y, 0.18rem) var(--ui-label-padding-x, 0.48rem) !important;
+  border: 1px solid var(--category-tag-border) !important;
+  border-radius: var(--ui-label-radius, 4px) !important;
+  font-size: var(--ui-label-font-size, 0.7rem) !important;
+  font-weight: 600 !important;
+  line-height: var(--ui-label-line-height, 1.2) !important;
 }
 
 .profile-role-badge.app-category-tag {
-  min-height: 0;
-  padding: 0.16rem 0.38rem;
-  border-radius: 0.25rem;
-  font-size: 0.72rem;
-  font-weight: 500;
-  line-height: 1.15;
+  min-height: var(--ui-label-height, 22px);
+  padding: var(--ui-label-padding-y, 0.18rem) var(--ui-label-padding-x, 0.48rem);
+  border: 1px solid var(--category-tag-border);
+  border-radius: var(--ui-label-radius, 4px);
+  background: var(--category-tag-bg);
+  color: var(--category-tag-text);
+  font-size: var(--ui-label-font-size, 0.7rem);
+  font-weight: 600;
+  line-height: var(--ui-label-line-height, 1.2);
 }
 
 .profile-help-note {
