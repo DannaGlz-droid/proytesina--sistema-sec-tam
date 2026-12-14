@@ -43,6 +43,9 @@ it('renders failed import catalogs with presentation labels', function (): void 
         ->toContain('renderRecords(missingRecords, { append: true })')
         ->toContain("recordsList?.querySelectorAll('.record-card').length")
         ->toContain('failedImportsPaginationState.total - 1')
+        ->toContain('el.add(new Option(item.display_name || item.name, id, isSelected, isSelected))')
+        ->toContain('if (selectedId) el.value = selectedId')
+        ->not->toContain("value = 'OTRO'")
         ->not->toContain('function removeRecordCardAndRefresh(card)');
 });
 

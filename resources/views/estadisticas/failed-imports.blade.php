@@ -103,6 +103,126 @@
             initial-text="Preparando registros"
         />
         </x-ui.data-table.panel>
+
+        <script>
+            (() => {
+                const importId = @json($importId);
+                const storageScope = document.documentElement.dataset.authStorageScope || 'guest';
+                const snapshotKey = `sistema-sec-tam.failed-imports-view-snapshot.v2.${storageScope}.${importId}`;
+                const snapshotTtl = 30 * 60 * 1000;
+
+                window.failedImportsViewSnapshotKey = snapshotKey;
+
+                window.invalidateFailedImportsViewSnapshot = () => {
+                    try { sessionStorage.removeItem(snapshotKey); } catch (error) {}
+                };
+
+                window.removeFailedImportsViewSnapshot = () => {
+                    if (window.failedImportsViewSnapshotFallback) {
+                        window.clearTimeout(window.failedImportsViewSnapshotFallback);
+                    }
+
+                    document.getElementById('failed-imports-view-restore-snapshot')?.remove();
+                    const card = document.querySelector('.failed-imports-card');
+                    card?.classList.remove('is-restoring-snapshot');
+                    card?.style.removeProperty('height');
+                    card?.style.removeProperty('overflow');
+                };
+
+                window.saveFailedImportsViewSnapshot = () => {
+                    const card = document.querySelector('.failed-imports-card');
+                    if (!card
+                        || card.classList.contains('is-restoring-snapshot')
+                        || card.querySelector('#loading-state:not(.hidden)')
+                        || card.querySelector('.failed-imports-load-error')
+                        || card.querySelector('.record-card.is-editing-fields')
+                        || card.querySelector('.record-card[aria-busy="true"]')) return;
+
+                    const clone = card.cloneNode(true);
+                    clone.classList.remove('is-restoring-snapshot');
+                    clone.style.removeProperty('height');
+                    clone.style.removeProperty('overflow');
+                    clone.querySelectorAll('.users-table-restore-snapshot').forEach(element => element.remove());
+
+                    clone.querySelectorAll('input, textarea, select').forEach(control => {
+                        if (control instanceof HTMLInputElement) {
+                            control.setAttribute('value', control.value);
+                            if (control.checked) control.setAttribute('checked', 'checked');
+                            else control.removeAttribute('checked');
+                        } else if (control instanceof HTMLTextAreaElement) {
+                            control.textContent = control.value;
+                        } else if (control instanceof HTMLSelectElement) {
+                            Array.from(control.options).forEach(option => {
+                                if (option.selected) option.setAttribute('selected', 'selected');
+                                else option.removeAttribute('selected');
+                            });
+                        }
+                    });
+
+                    try {
+                        sessionStorage.setItem(snapshotKey, JSON.stringify({
+                            target: `${window.location.pathname}${window.location.search}`,
+                            path: window.location.pathname,
+                            savedAt: Date.now(),
+                            height: Math.ceil(card.getBoundingClientRect().height),
+                            html: clone.outerHTML,
+                        }));
+                    } catch (error) {}
+                };
+
+                try {
+                    const navigation = window.performance?.getEntriesByType?.('navigation')?.[0];
+                    if (navigation?.type === 'reload') return;
+
+                    const snapshot = JSON.parse(sessionStorage.getItem(snapshotKey) || 'null');
+                    const validSnapshot = snapshot
+                        && snapshot.path === window.location.pathname
+                        && Number.isFinite(snapshot.savedAt)
+                        && Date.now() - snapshot.savedAt <= snapshotTtl
+                        && typeof snapshot.html === 'string';
+                    if (!validSnapshot) return;
+
+                    const targetUrl = new URL(snapshot.target, window.location.origin);
+                    if (targetUrl.pathname === window.location.pathname) {
+                        window.history.replaceState(
+                            { failedImportsView: true },
+                            '',
+                            `${targetUrl.pathname}${targetUrl.search}`
+                        );
+                    }
+
+                    const card = document.querySelector('.failed-imports-card');
+                    if (!card) return;
+
+                    const template = document.createElement('template');
+                    template.innerHTML = snapshot.html.trim();
+                    const restoredCard = template.content.firstElementChild;
+                    if (!restoredCard?.classList.contains('failed-imports-card')) return;
+
+                    restoredCard.removeAttribute('aria-busy');
+                    restoredCard.querySelectorAll('[aria-busy="true"]').forEach(element => {
+                        element.removeAttribute('aria-busy');
+                    });
+
+                    const overlay = document.createElement('div');
+                    overlay.id = 'failed-imports-view-restore-snapshot';
+                    overlay.className = 'users-table-restore-snapshot';
+                    overlay.setAttribute('aria-hidden', 'true');
+                    overlay.appendChild(restoredCard);
+
+                    card.classList.add('is-restoring-snapshot');
+                    card.style.height = `${Math.max(Number(snapshot.height) || 1, 1)}px`;
+                    card.style.overflow = 'hidden';
+                    card.appendChild(overlay);
+
+                    window.failedImportsViewSnapshotFallback = window.setTimeout(() => {
+                        window.removeFailedImportsViewSnapshot?.();
+                    }, 8000);
+                } catch (error) {
+                    window.invalidateFailedImportsViewSnapshot?.();
+                }
+            })();
+        </script>
     </main>
 
 @endsection
@@ -768,6 +888,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         recordsList.style.opacity = '1';
                     });
                     commitFailedImportsViewState(1, history);
+                    window.removeFailedImportsViewSnapshot?.();
                     return;
                 }
                 // Check if this is a paginated response (Laravel pagination object)
@@ -796,6 +917,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     }
                     const resolvedPage = Number(paginationData?.current_page) || page;
                     commitFailedImportsViewState(resolvedPage, history);
+                    window.removeFailedImportsViewSnapshot?.();
                 } else {
                     recordsList.classList.toggle('is-search-empty', Boolean(failedImportsSearch));
                     recordsList.innerHTML = failedImportsEmptyStateMarkup();
@@ -811,6 +933,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         recordsList.style.opacity = '1';
                     });
                     commitFailedImportsViewState(1, history);
+                    window.removeFailedImportsViewSnapshot?.();
                 }
 
                 return true;
@@ -839,6 +962,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         <button class="users-table-state-action" type="button" data-failed-state-action="retry">Reintentar</button>
                     </div>
                 `;
+                window.removeFailedImportsViewSnapshot?.();
                 return false;
             })
             .finally(() => {
@@ -867,9 +991,14 @@ document.addEventListener('DOMContentLoaded', function() {
         return item ? String(item.id) : '';
     }
 
+    const pendingTomSelectFields = new Set();
+
     function initializeTomSelectField(el, data) {
+        if (el.tomselect) return el.tomselect;
+
         const name = el.getAttribute('name');
-        // Use originalValue if available (the original text from server), otherwise originalText
+        // Keep the source text because the native select cannot retain a value
+        // until its catalogue options exist.
         const textValue = el.dataset.originalValue || el.dataset.originalText || el.value || '';
         
         if (!data || data.length === 0) {
@@ -879,34 +1008,47 @@ document.addEventListener('DOMContentLoaded', function() {
         // Find matching ID
         let selectedId = findMatchingItemId(textValue, data);
         
-        // Create Tom Select options
-        const options = data.map(item => ({
-            id: String(item.id),
-            name: item.display_name || item.name,
-            rawName: item.name,
-            text: item.display_name || item.name
-        }));
-
         // In review mode, preserve the source value even when it is precisely
         // the invalid option that caused the import to fail.
         if (!selectedId && el.disabled && textValue) {
             selectedId = '__source_value__';
-            options.unshift({
-                id: selectedId,
-                name: textValue,
-                text: textValue
-            });
         }
         if (!selectedId && !el.disabled) {
             el.dataset.originalText = '';
         }
+
+        // Select the catalogue value in the native control before enhancing
+        // it. This keeps valid imported values visible even if Tom Select is
+        // initialized after the card has already been rendered.
+        const shouldRemainDisabled = el.disabled;
+        el.replaceChildren();
+
+        const placeholderOption = new Option('', '', !selectedId, !selectedId);
+        placeholderOption.disabled = true;
+        placeholderOption.hidden = true;
+        el.add(placeholderOption);
+
+        if (selectedId === '__source_value__') {
+            el.add(new Option(textValue, selectedId, true, true));
+        }
+
+        data.forEach(item => {
+            const id = String(item.id);
+            const isSelected = id === selectedId;
+            el.add(new Option(item.display_name || item.name, id, isSelected, isSelected));
+        });
+
+        if (selectedId) el.value = selectedId;
+
+        if (!window.AppFilterSelect) {
+            pendingTomSelectFields.add(el);
+            return null;
+        }
         
         const ts = window.AppFilterSelect?.init(el, {
-            options,
-            items: selectedId ? [selectedId] : [],
-            valueField: 'id',
-            labelField: 'name',
-            searchField: ['name'],
+            valueField: 'value',
+            labelField: 'text',
+            searchField: ['text'],
             searchable: selectIsSearchable(name),
             placeholder: el.dataset.placeholder || 'Seleccione una opción',
             maxOptions: 100,
@@ -935,6 +1077,11 @@ document.addEventListener('DOMContentLoaded', function() {
         });
         if (!ts) return null;
 
+        pendingTomSelectFields.delete(el);
+
+        if (shouldRemainDisabled) ts.disable();
+        else ts.enable();
+
         const describedBy = el.getAttribute('aria-describedby');
         if (describedBy) ts.control_input?.setAttribute('aria-describedby', describedBy);
         if (el.disabled) ts.control_input?.setAttribute('aria-disabled', 'true');
@@ -953,6 +1100,17 @@ document.addEventListener('DOMContentLoaded', function() {
         
         return ts;
     }
+
+    window.addEventListener('app-filter-select:ready', () => {
+        pendingTomSelectFields.forEach(el => {
+            if (!el.isConnected) {
+                pendingTomSelectFields.delete(el);
+                return;
+            }
+
+            initializeTomSelectField(el, selectCatalog(el.getAttribute('name')));
+        });
+    });
 
     function friendlyRecordError(error) {
         const message = String(error || '').trim();
@@ -1203,21 +1361,6 @@ document.addEventListener('DOMContentLoaded', function() {
                     
                     // Para Tom Select fields, guardar el valor original ANTES de que Tom Select lo modifique
                     if (field.classList.contains('tomselect-select')) {
-                        const fieldName = field.getAttribute('name');
-                        const assignedData = selectCatalog(fieldName);
-                        
-                        // Check if this value exists in the available data
-                        let valueExists = false;
-                        if (assignedData.length > 0) {
-                            valueExists = findMatchingItemId(value, assignedData) !== '';
-                        }
-                        
-                        // If value doesn't exist in data, set to "OTRO" for municipios
-                        if (!valueExists && (fieldName === 'municipioresidenciad' || fieldName === 'municipiodefunciond')) {
-                            value = 'OTRO';
-                            field.value = value;
-                        }
-                        
                         // Guardar en dataset para recuperar más tarde
                         field.dataset.originalText = value;
                         field.dataset.originalValue = value;
@@ -1951,6 +2094,7 @@ document.addEventListener('DOMContentLoaded', function() {
         .then(response => response.json())
         .then(data => {
             if (data.ok) {
+                window.invalidateFailedImportsViewSnapshot?.();
                 if (shouldRetry) {
                     cardWillBeRemoved = true;
                     removeRecordCardAndUpdateList(card);
@@ -2000,6 +2144,7 @@ document.addEventListener('DOMContentLoaded', function() {
         .then(response => response.json())
         .then(data => {
             if (data.ok) {
+                window.invalidateFailedImportsViewSnapshot?.();
                 cardWillBeRemoved = true;
                 notifyFailedImport('Registro descartado.', 'success');
                 removeRecordCardAndUpdateList(card);

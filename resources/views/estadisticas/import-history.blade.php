@@ -76,8 +76,12 @@
                         && Number.isFinite(snapshot.savedAt)
                         && Date.now() - snapshot.savedAt <= 30 * 60 * 1000
                         && typeof snapshot.html === 'string';
+                    const navigation = window.performance?.getEntriesByType?.('navigation')?.[0];
+                    const isHardReload = navigation?.type === 'reload';
 
-                    if (!validIntent || !validSnapshot) return;
+                    window.shouldRestoreImportsTableState = Boolean(validSnapshot && !isHardReload);
+                    window.importsTableRestoreReason = validIntent ? 'detail-return' : 'section-return';
+                    if (!window.shouldRestoreImportsTableState) return;
 
                     if (typeof snapshot.tabsHtml === 'string' && snapshot.tabsHtml) {
                         const tabsTemplate = document.createElement('template');
@@ -140,10 +144,11 @@ document.addEventListener('DOMContentLoaded', function () {
     try {
         const intent = JSON.parse(sessionStorage.getItem(importsIntentKey) || 'null');
         const currentTarget = `${window.location.pathname}${window.location.search}`;
-        restoreImportsContext = Boolean(intent
+        const validIntent = Boolean(intent
             && Number.isFinite(intent.createdAt)
             && Date.now() - intent.createdAt <= 30 * 60 * 1000
             && intent.target === currentTarget);
+        restoreImportsContext = validIntent || Boolean(window.shouldRestoreImportsTableState);
         sessionStorage.removeItem(importsIntentKey);
         savedImportsContext = restoreImportsContext
             ? JSON.parse(sessionStorage.getItem(importsContextKey) || '{}')

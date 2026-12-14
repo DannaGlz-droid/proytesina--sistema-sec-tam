@@ -36,6 +36,33 @@ function writeLogoutHistoryMarker(value) {
     }
 }
 
+function clearTransientTableState() {
+    const transientPrefixes = [
+        'sistema-sec-tam.users-table-snapshot.',
+        'sistema-sec-tam.users-table-data.',
+        'sistema-sec-tam.users-table-context.',
+        'sistema-sec-tam.users-table-restore-intent.',
+        'sistema-sec-tam.deaths-table-snapshot.',
+        'sistema-sec-tam.deaths-table-context.',
+        'sistema-sec-tam.deaths-table-restore-intent.',
+        'sistema-sec-tam.imports-table-snapshot.',
+        'sistema-sec-tam.imports-table-context.',
+        'sistema-sec-tam.imports-table-restore-intent.',
+        'sistema-sec-tam.failed-imports-view-snapshot.',
+        'sistema-sec-tam.import-differences-view-snapshot.',
+    ];
+
+    try {
+        Object.keys(sessionStorage).forEach((key) => {
+            if (transientPrefixes.some((prefix) => key.startsWith(prefix))) {
+                sessionStorage.removeItem(key);
+            }
+        });
+    } catch (error) {
+        // The server still starts every authenticated page from fresh data.
+    }
+}
+
 if (isAuthenticatedDocument) {
     // A protected document restored after logout must never reveal its cached
     // contents, regardless of how many history entries the user traverses.
@@ -57,8 +84,10 @@ document.addEventListener('submit', (event) => {
     try {
         const action = new URL(form.action, window.location.href);
         if (action.origin === window.location.origin && action.pathname === '/logout') {
+            clearTransientTableState();
             writeLogoutHistoryMarker(true);
         } else if (action.origin === window.location.origin && action.pathname === '/login') {
+            clearTransientTableState();
             writeLogoutHistoryMarker(false);
         }
     } catch (error) {
@@ -282,6 +311,17 @@ function isPlainPrimaryNavigation(event, link) {
         && link.target !== '_blank'
         && !link.hasAttribute('download');
 }
+
+// Keep the last fully rendered table available when the user moves to another
+// section of the application. A hard reload still starts from the real loading
+// state; these snapshots are only used by the destination page on navigation.
+window.addEventListener('pagehide', () => {
+    window.saveUsersTableRenderSnapshot?.();
+    window.saveDeathsTableRenderSnapshot?.();
+    window.saveImportsTableRenderSnapshot?.();
+    window.saveFailedImportsViewSnapshot?.();
+    window.saveImportDifferencesViewSnapshot?.();
+});
 
 window.addEventListener('pageshow', (event) => {
     if (!event.persisted) return;

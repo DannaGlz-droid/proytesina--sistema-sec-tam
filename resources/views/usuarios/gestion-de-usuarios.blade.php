@@ -111,27 +111,26 @@
                                     const currentTarget = `${window.location.pathname}${window.location.search}`;
                                     const restoreIntentTtl = 30 * 60 * 1000;
                                     const snapshotTtl = 30 * 60 * 1000;
-                                    const shouldRestore = restoreIntent
+                                    const validIntent = restoreIntent
                                         && Number.isFinite(restoreIntent.createdAt)
                                         && Date.now() - restoreIntent.createdAt <= restoreIntentTtl
                                         && restoreIntent.target === currentTarget;
-
-                                    window.shouldRestoreUsersTableState = Boolean(shouldRestore);
-                                    if (!shouldRestore) return;
-
                                     const snapshot = JSON.parse(sessionStorage.getItem(snapshotKey) || 'null');
                                     const card = document.querySelector('.users-table-card');
                                     const isValid = snapshot
                                         && Number.isFinite(snapshot.savedAt)
                                         && Date.now() - snapshot.savedAt <= snapshotTtl
+                                        && (!snapshot.target || snapshot.target === currentTarget)
                                         && typeof snapshot.html === 'string'
                                         && snapshot.html.length > 0
                                         && card;
+                                    const navigation = window.performance?.getEntriesByType?.('navigation')?.[0];
+                                    const isHardReload = navigation?.type === 'reload';
+                                    const shouldRestore = Boolean(isValid && !isHardReload);
 
-                                    if (!isValid) {
-                                        sessionStorage.removeItem(snapshotKey);
-                                        return;
-                                    }
+                                    window.shouldRestoreUsersTableState = shouldRestore;
+                                    window.usersTableRestoreReason = validIntent ? 'detail-return' : 'section-return';
+                                    if (!shouldRestore) return;
 
                                     const template = document.createElement('template');
                                     template.innerHTML = snapshot.html;
@@ -523,6 +522,7 @@
                     });
 
                     sessionStorage.setItem(usersTableSnapshotKey, JSON.stringify({
+                        target: `${window.location.pathname}${window.location.search}`,
                         savedAt: Date.now(),
                         height: card.offsetHeight,
                         html: clone.outerHTML

@@ -136,6 +136,120 @@
                 initial-text="Preparando diferencias"
             />
         </x-ui.data-table.panel>
+
+        <script>
+            (() => {
+                const importId = @json($importId);
+                const viewVariant = @json(($isCompactReview ? 'compact' : 'standard') . '-' . (($isPreview ?? false) ? 'preview' : 'live'));
+                const storageScope = document.documentElement.dataset.authStorageScope || 'guest';
+                const snapshotKey = `sistema-sec-tam.import-differences-view-snapshot.v1.${storageScope}.${importId}.${viewVariant}`;
+                const snapshotTtl = 30 * 60 * 1000;
+
+                window.importDifferencesViewSnapshotKey = snapshotKey;
+
+                window.invalidateImportDifferencesViewSnapshot = () => {
+                    try { sessionStorage.removeItem(snapshotKey); } catch (error) {}
+                };
+
+                window.removeImportDifferencesViewSnapshot = () => {
+                    if (window.importDifferencesViewSnapshotFallback) {
+                        window.clearTimeout(window.importDifferencesViewSnapshotFallback);
+                    }
+
+                    document.getElementById('import-differences-view-restore-snapshot')?.remove();
+                    const card = document.querySelector('.import-differences-card');
+                    card?.classList.remove('is-restoring-snapshot');
+                    card?.style.removeProperty('height');
+                    card?.style.removeProperty('overflow');
+                };
+
+                window.saveImportDifferencesViewSnapshot = () => {
+                    const card = document.querySelector('.import-differences-card');
+                    if (!card
+                        || card.classList.contains('is-restoring-snapshot')
+                        || card.querySelector('#differences-loading:not(.hidden)')
+                        || card.querySelector('.import-differences-load-error')
+                        || card.querySelector('[aria-busy="true"]')
+                        || card.querySelector('[data-confirm-bulk-decisions], .has-prepared-decision')) return;
+
+                    const clone = card.cloneNode(true);
+                    clone.classList.remove('is-restoring-snapshot');
+                    clone.style.removeProperty('height');
+                    clone.style.removeProperty('overflow');
+                    clone.querySelectorAll('.users-table-restore-snapshot').forEach(element => element.remove());
+
+                    clone.querySelectorAll('input, textarea, select').forEach(control => {
+                        if (control instanceof HTMLInputElement) {
+                            control.setAttribute('value', control.value);
+                            if (control.checked) control.setAttribute('checked', 'checked');
+                            else control.removeAttribute('checked');
+                        } else if (control instanceof HTMLTextAreaElement) {
+                            control.textContent = control.value;
+                        } else if (control instanceof HTMLSelectElement) {
+                            Array.from(control.options).forEach(option => {
+                                if (option.selected) option.setAttribute('selected', 'selected');
+                                else option.removeAttribute('selected');
+                            });
+                        }
+                    });
+
+                    try {
+                        sessionStorage.setItem(snapshotKey, JSON.stringify({
+                            path: window.location.pathname,
+                            savedAt: Date.now(),
+                            height: Math.ceil(card.getBoundingClientRect().height),
+                            html: clone.outerHTML,
+                            state: window.getImportDifferencesViewState?.() || null,
+                        }));
+                    } catch (error) {}
+                };
+
+                try {
+                    const navigation = window.performance?.getEntriesByType?.('navigation')?.[0];
+                    if (navigation?.type === 'reload') return;
+
+                    const snapshot = JSON.parse(sessionStorage.getItem(snapshotKey) || 'null');
+                    const validSnapshot = snapshot
+                        && snapshot.path === window.location.pathname
+                        && Number.isFinite(snapshot.savedAt)
+                        && Date.now() - snapshot.savedAt <= snapshotTtl
+                        && typeof snapshot.html === 'string';
+                    if (!validSnapshot) return;
+
+                    window.importDifferencesRestoredViewState = snapshot.state || null;
+
+                    const card = document.querySelector('.import-differences-card');
+                    if (!card) return;
+
+                    const template = document.createElement('template');
+                    template.innerHTML = snapshot.html.trim();
+                    const restoredCard = template.content.firstElementChild;
+                    if (!restoredCard?.classList.contains('import-differences-card')) return;
+
+                    restoredCard.removeAttribute('aria-busy');
+                    restoredCard.querySelectorAll('[aria-busy="true"]').forEach(element => {
+                        element.removeAttribute('aria-busy');
+                    });
+
+                    const overlay = document.createElement('div');
+                    overlay.id = 'import-differences-view-restore-snapshot';
+                    overlay.className = 'users-table-restore-snapshot';
+                    overlay.setAttribute('aria-hidden', 'true');
+                    overlay.appendChild(restoredCard);
+
+                    card.classList.add('is-restoring-snapshot');
+                    card.style.height = `${Math.max(Number(snapshot.height) || 1, 1)}px`;
+                    card.style.overflow = 'hidden';
+                    card.appendChild(overlay);
+
+                    window.importDifferencesViewSnapshotFallback = window.setTimeout(() => {
+                        window.removeImportDifferencesViewSnapshot?.();
+                    }, 8000);
+                } catch (error) {
+                    window.invalidateImportDifferencesViewSnapshot?.();
+                }
+            })();
+        </script>
     </main>
 @endsection
 
@@ -159,20 +273,47 @@
     const perPageMenu = document.getElementById('per-page-import-differences-menu');
     const differencesTabs = document.querySelector('.import-differences-tabs');
     const bulkTabAction = document.getElementById('import-difference-bulk-tab-action');
-    let currentStatus = 'pending';
-    let currentPage = 1;
+    const restoredViewState = window.importDifferencesRestoredViewState || null;
+    const restoredStatus = ['pending', 'resolved'].includes(restoredViewState?.status)
+        ? restoredViewState.status
+        : 'pending';
+    const restoredPage = Math.max(1, Number(restoredViewState?.page) || 1);
+    const restoredPerPage = [4, 6, 10].includes(Number(restoredViewState?.perPage))
+        ? String(restoredViewState.perPage)
+        : null;
+    if (searchInput && typeof restoredViewState?.search === 'string') {
+        searchInput.value = restoredViewState.search;
+    }
+    if (perPageSelect && restoredPerPage) perPageSelect.value = restoredPerPage;
+
+    let currentStatus = restoredStatus;
+    let currentPage = restoredPage;
     let searchController = null;
     let activeRequest = null;
     let shouldScrollToReview = false;
     let undoCountdownTimer = null;
     let visibleRecords = [];
-    let selectedDifferenceId = null;
+    let selectedDifferenceId = restoredViewState?.selectedDifferenceId || null;
     let pendingDifferenceCount = 0;
     let bulkDefaultDecision = null;
     let bulkDecisionOverrides = new Map();
     let bulkSaving = false;
     let bulkStickyFrame = null;
     let pageSizeController = null;
+
+    document.querySelectorAll('[data-difference-status]').forEach(tab => {
+        const active = tab.dataset.differenceStatus === currentStatus;
+        tab.classList.toggle('is-active', active);
+        tab.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+
+    window.getImportDifferencesViewState = () => ({
+        status: currentStatus,
+        page: currentPage,
+        perPage: Number(perPageSelect?.value) || 6,
+        search: searchInput?.value.trim() || '',
+        selectedDifferenceId,
+    });
 
     const escapeHtml = value => String(value ?? '')
         .replaceAll('&', '&amp;')
@@ -921,6 +1062,7 @@
     async function load({ showLoading = true } = {}) {
         activeRequest?.abort();
         const request = new AbortController();
+        let settled = false;
         activeRequest = request;
         syncLoadingRows();
         list.setAttribute('aria-busy', 'true');
@@ -980,17 +1122,20 @@
                 shouldScrollToReview = false;
                 requestAnimationFrame(() => document.querySelector('.import-differences-tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
             }
+            settled = true;
         } catch (error) {
             if (error.name === 'AbortError') return;
             list.innerHTML = `<div class="users-table-state import-differences-load-error"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><strong>No se pudieron cargar las diferencias</strong><span>${escapeHtml(error.message)}</span><button type="button" class="ui-button ui-button--secondary" data-retry-differences>Reintentar</button></div>`;
             info.classList.remove('is-loading');
             info.textContent = 'Carga interrumpida';
             pagination.replaceChildren();
+            settled = true;
         } finally {
             if (activeRequest !== request) return;
             loading.classList.add('hidden');
             list.classList.remove('hidden');
             list.removeAttribute('aria-busy');
+            if (settled) window.removeImportDifferencesViewSnapshot?.();
         }
     }
 
@@ -1009,6 +1154,7 @@
             });
             const payload = await response.json();
             if (!response.ok || !payload.ok) throw new Error(payload.message || 'No se pudo deshacer la decisión.');
+            window.invalidateImportDifferencesViewSnapshot?.();
             currentStatus = 'pending';
             currentPage = 1;
             document.querySelectorAll('[data-difference-status]').forEach(tab => {
@@ -1055,6 +1201,7 @@
             });
             const payload = await response.json();
             if (!response.ok || !payload.ok) throw new Error(payload.message || 'No se pudo guardar la decisión.');
+            window.invalidateImportDifferencesViewSnapshot?.();
             const differenceId = card.dataset.differenceId;
             announce(payload.message);
             await load();
@@ -1095,6 +1242,7 @@
             });
             const payload = await response.json();
             if (!response.ok || !payload.ok) throw new Error(payload.message || 'No se pudieron guardar las decisiones.');
+            window.invalidateImportDifferencesViewSnapshot?.();
 
             bulkDefaultDecision = null;
             bulkDecisionOverrides.clear();

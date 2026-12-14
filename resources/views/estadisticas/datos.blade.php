@@ -189,8 +189,12 @@
                                 && Number.isFinite(snapshot.savedAt)
                                 && Date.now() - snapshot.savedAt <= 30 * 60 * 1000
                                 && typeof snapshot.html === 'string';
+                            const navigation = window.performance?.getEntriesByType?.('navigation')?.[0];
+                            const isHardReload = navigation?.type === 'reload';
 
-                            if (!validIntent || !validSnapshot) return;
+                            window.shouldRestoreDeathsTableState = Boolean(validSnapshot && !isHardReload);
+                            window.deathsTableRestoreReason = validIntent ? 'detail-return' : 'section-return';
+                            if (!window.shouldRestoreDeathsTableState) return;
 
                             const card = document.querySelector('.statistics-table-card');
                             if (!card) return;
@@ -211,11 +215,13 @@
                             overlay.className = 'users-table-restore-snapshot';
                             overlay.setAttribute('aria-hidden', 'true');
                             overlay.appendChild(template.content);
+                            card.classList.add('is-restoring-snapshot');
                             card.style.height = `${Math.max(Number(snapshot.height) || 1, 1)}px`;
                             card.style.overflow = 'hidden';
                             card.appendChild(overlay);
                             window.deathsTableSnapshotFallback = window.setTimeout(() => {
                                 overlay.remove();
+                                card.classList.remove('is-restoring-snapshot');
                                 card.style.removeProperty('height');
                                 card.style.removeProperty('overflow');
                             }, 8000);
@@ -852,6 +858,7 @@ document.addEventListener('DOMContentLoaded', function () {
         window.clearTimeout(window.deathsTableSnapshotFallback);
         document.getElementById('deaths-table-restore-snapshot')?.remove();
         const card = document.querySelector('.statistics-table-card');
+        card?.classList.remove('is-restoring-snapshot');
         card?.style.removeProperty('height');
         card?.style.removeProperty('overflow');
     }
@@ -890,12 +897,18 @@ document.addEventListener('DOMContentLoaded', function () {
             sessionStorage.removeItem(deathsTableRestoreIntentKey);
             const currentTarget = `${window.location.pathname}${window.location.search}`;
             const navigation = window.performance?.getEntriesByType?.('navigation')?.[0];
+            const snapshot = JSON.parse(sessionStorage.getItem(deathsTableSnapshotKey) || 'null');
             const validIntent = intent
                 && Number.isFinite(intent.createdAt)
                 && Date.now() - intent.createdAt <= deathsRestoreIntentTtl
                 && intent.target === currentTarget;
+            const validSnapshot = snapshot
+                && snapshot.target === currentTarget
+                && Number.isFinite(snapshot.savedAt)
+                && Date.now() - snapshot.savedAt <= deathsRestoreIntentTtl;
 
-            return Boolean(validIntent || navigation?.type === 'reload');
+            return Boolean(validIntent || navigation?.type === 'reload'
+                || (validSnapshot && navigation?.type !== 'reload'));
         } catch (error) {
             try { sessionStorage.removeItem(deathsTableRestoreIntentKey); } catch (storageError) {}
             return false;

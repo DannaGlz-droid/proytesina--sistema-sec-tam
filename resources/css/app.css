@@ -5375,6 +5375,45 @@ html[data-ui-theme="tamaulipas-salud"] .app-document-surface {
 	box-shadow: none !important;
 }
 
+/* Keep the restored deaths table fully covering the live table while it hydrates. */
+.statistics-data-page .statistics-table-card > .users-table-restore-snapshot {
+	inset: 0;
+	min-height: 100%;
+	max-width: 100%;
+	overflow: hidden;
+	overflow-x: clip;
+	border-radius: inherit;
+}
+
+/* Native scrollbars from the live DataTable can be composited above an
+   overlay. Hide the hydrating card contents and expose them atomically once
+   the restored snapshot is removed. */
+.statistics-data-page .statistics-table-card.is-restoring-snapshot > :not(.users-table-restore-snapshot) {
+	visibility: hidden !important;
+}
+
+.statistics-data-page .statistics-table-card.is-restoring-snapshot > .users-table-restore-snapshot {
+	visibility: visible !important;
+}
+
+.statistics-data-page .statistics-table-card.is-refreshing > .users-table-restore-snapshot .users-table-refresh-progress {
+	opacity: 0 !important;
+}
+
+.statistics-data-page .statistics-table-card > .users-table-restore-snapshot > .statistics-table-card,
+.statistics-data-page .statistics-table-card > .users-table-restore-snapshot .ui-data-table__viewport {
+	max-width: 100% !important;
+	overflow-x: hidden !important;
+	overflow-x: clip !important;
+	scrollbar-width: none !important;
+}
+
+.statistics-data-page .statistics-table-card > .users-table-restore-snapshot .ui-data-table__viewport::-webkit-scrollbar {
+	display: none !important;
+	width: 0 !important;
+	height: 0 !important;
+}
+
 /* Import history restores a complete card while its live data hydrates. */
 .statistics-import-history-page .imports-table-card > .users-table-restore-snapshot {
 	inset: 0;
@@ -5384,6 +5423,23 @@ html[data-ui-theme="tamaulipas-salud"] .app-document-surface {
 
 .statistics-import-history-page .imports-table-card.is-refreshing > .users-table-restore-snapshot .users-table-refresh-progress {
 	opacity: 0 !important;
+}
+
+/* Reuse the last settled failed-import view while the same import refreshes. */
+.statistics-failed-imports-page .failed-imports-card > .users-table-restore-snapshot {
+	inset: 0;
+	min-height: 100%;
+	max-width: 100%;
+	overflow: hidden;
+	border-radius: inherit;
+}
+
+.statistics-failed-imports-page .failed-imports-card.is-restoring-snapshot > :not(.users-table-restore-snapshot) {
+	visibility: hidden !important;
+}
+
+.statistics-failed-imports-page .failed-imports-card.is-restoring-snapshot > .users-table-restore-snapshot {
+	visibility: visible !important;
 }
 
 /* Preserve the finalized users-table appearance while its history snapshot is visible. */
