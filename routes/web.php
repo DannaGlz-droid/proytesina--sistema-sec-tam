@@ -125,6 +125,8 @@ Route::middleware('auth')->group(function () {
             ->name('statistic.resolve-import-differences-batch');
         Route::post('api/estadisticas/diferencias/{differenceId}/deshacer', [App\Http\Controllers\ImportDifferenceController::class, 'undo'])
             ->name('statistic.undo-import-difference');
+        Route::post('api/estadisticas/diferencias/{differenceId}/reabrir', [App\Http\Controllers\ImportDifferenceController::class, 'reopen'])
+            ->name('statistic.reopen-import-difference');
     });
 
     // ========== REPORTES - VER PUBLICACIONES (Todos los roles autenticados) ==========

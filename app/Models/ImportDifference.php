@@ -17,6 +17,7 @@ class ImportDifference extends Model
         'status',
         'field_decisions',
         'resolution_changes',
+        'resolution_history',
         'resolved_by_user_id',
         'resolved_at',
     ];
@@ -27,6 +28,7 @@ class ImportDifference extends Model
         'changed_fields' => 'array',
         'field_decisions' => 'array',
         'resolution_changes' => 'array',
+        'resolution_history' => 'array',
         'resolved_at' => 'datetime',
     ];
 

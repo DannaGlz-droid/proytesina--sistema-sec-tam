@@ -314,6 +314,7 @@
                                 return [
                                     'id' => $file->id,
                                     'name' => $file->original_name,
+                                    'size' => $file->file_size,
                                     'public_url' => '/storage/' . ltrim($file->file_path, '/'),
                                 ];
                             })->toArray();
@@ -557,6 +558,7 @@
             <p>Selecciona un archivo para previsualizar.</p>
         </div>
     </div>
+    <div id="archivo-spreadsheet-deck" aria-hidden="true"></div>
 </div>
 
 <!-- Navegación de Reportes (Flechas) -->
@@ -1309,30 +1311,20 @@ document.addEventListener('DOMContentLoaded', function() {
         
         if (btn) {
             console.log(`👆 Simulando click en reporte #${index + 1}`);
-            
-            // Determinar cuál modal es actualmente visible
-            const openModal = document.querySelector('.report-modal-overlay:not(.hidden)');
-            
-            if (openModal) {
-                // Ocultar el modal anterior SIN animación
-                console.log('🔐 Cerrando modal anterior');
-                openModal.classList.add('hidden');
-                openModal.setAttribute('aria-hidden', 'true');
-                
-                // Hacer click INMEDIATAMENTE al botón del nuevo reporte
-                console.log('✅ Abriendo nuevo modal sin transición');
-                // Usar un flag para indicar que es navegación (sin animación)
-                window.isNavigating = true;
+
+            // showModalBase closes the previous detail only after the next
+            // report has been prepared. Keeping that operation atomic avoids
+            // leaving the page scroll locked if rendering the next report fails.
+            const navigatingBetweenReports = Boolean(document.querySelector('.report-modal-overlay:not(.hidden)'));
+            window.isNavigating = navigatingBetweenReports;
+
+            try {
                 btn.click();
+            } finally {
                 window.isNavigating = false;
-                
-                // Actualizar flechas de navegación
-                updateNavigationArrows();
-            } else {
-                // Si no hay modal abierto, abrir normalmente
-                btn.click();
-                updateNavigationArrows();
             }
+
+            updateNavigationArrows();
         }
     }
     
@@ -1494,6 +1486,7 @@ document.addEventListener('DOMContentLoaded', function() {
             content.style.opacity = '0';
         }
 
+        const closeDelay = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 170;
         modal._closeTimer = window.setTimeout(() => {
             modal.classList.add('hidden');
             modal.setAttribute('aria-hidden', 'true');
@@ -1506,7 +1499,7 @@ document.addEventListener('DOMContentLoaded', function() {
             if (modal._previouslyFocusedElement?.isConnected) {
                 modal._previouslyFocusedElement.focus({ preventScroll: true });
             }
-        }, 300);
+        }, closeDelay);
     }
     
     // Configurar eventos de cierre para todos los modales
@@ -2024,6 +2017,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         id: fileId,
                         name: fileName,
                         extension,
+                        size: Number(archivo.size || 0),
                         publicUrl: archivo.public_url || null,
                         canPreview: fileId && ['pdf', 'jpg', 'jpeg', 'png', 'xlsx', 'xls'].includes(extension),
                     };
@@ -2036,12 +2030,12 @@ document.addEventListener('DOMContentLoaded', function() {
                     const { icono, color } = obtenerEstiloArchivo(extension);
                     const canPreview = archivo.canPreview;
                     const safeFileName = escapeHtml(fileName);
-                    const fileSize = obtenerTamañoAleatorio();
+                    const fileSize = formatFileSize(archivo.size);
                     const thumbHtml = getAttachmentThumbHtml(archivo, icono, color, safeFileName, useSpreadsheetThumbnails);
                     const previewTitle = canPreview ? 'Previsualizar archivo' : 'Previsualizacion no disponible';
                     
                     archivosContainer.innerHTML += `
-                        <div class="archivo-preview-card ${canPreview ? 'cursor-pointer' : ''}" data-file-id="${fileId}" data-file-name="${safeFileName}" data-extension="${extension}" data-file-index="${index}" title="${canPreview ? 'Abrir previsualizacion' : 'Previsualizacion no disponible'}" onclick="if (!event.target.closest('.archivo-action')) window.openArchivoPreviewFromCard(this, event)">
+                        <div class="archivo-preview-card ${canPreview ? 'cursor-pointer' : ''}" data-file-id="${fileId}" data-file-name="${safeFileName}" data-extension="${extension}" data-file-index="${index}" title="${canPreview ? 'Abrir previsualizacion' : 'Previsualizacion no disponible'}">
                             <div class="archivo-thumb" data-thumbnail-index="${index}">
                                 ${thumbHtml}
                             </div>
@@ -2067,25 +2061,20 @@ document.addEventListener('DOMContentLoaded', function() {
                 
                 // Configurar botón "Descargar Todos" si existe
                 archivosContainer.dataset.previewFiles = JSON.stringify(previewFiles);
-                schedulePreviewPreload(previewFiles);
+                schedulePreviewPreload(previewFiles, modal);
 
                 archivosContainer.querySelectorAll('.archivo-preview-card').forEach((card) => {
+                    let previewPreloaded = false;
                     const preloadFromCard = () => {
+                        const detailOverlay = card.closest('.report-modal-overlay');
+                        if (previewPreloaded || !card.isConnected || detailOverlay?.classList.contains('hidden')) return;
+                        previewPreloaded = true;
                         const fileIndex = Number(card.dataset.fileIndex || 0);
                         preloadArchivoPreview(previewFiles[fileIndex]);
                     };
 
-                    card.addEventListener('mouseenter', preloadFromCard, { once: true });
+                    card.addEventListener('pointerdown', preloadFromCard, { once: true });
                     card.addEventListener('focusin', preloadFromCard, { once: true });
-
-                    card.addEventListener('click', function(event) {
-                        if (event.target.closest('.archivo-action') || event.target.closest('.descargar-archivo')) {
-                            return;
-                        }
-
-                        event.preventDefault();
-                        window.openArchivoPreviewFromCard(this, event);
-                    });
                 });
 
                 hydrateAttachmentThumbnails(archivosContainer, previewFiles);
@@ -2131,9 +2120,10 @@ document.addEventListener('DOMContentLoaded', function() {
                     if (comentariosContainerDiv) {
                         comentariosContainerDiv.style.transition = 'none';
                         comentariosContainerDiv.classList.toggle('expanded', shouldExpandComments);
-                        comentariosContainerDiv.offsetHeight;
                         requestAnimationFrame(() => {
-                            comentariosContainerDiv.style.transition = '';
+                            requestAnimationFrame(() => {
+                                comentariosContainerDiv.style.removeProperty('transition');
+                            });
                         });
                     }
 
@@ -2340,9 +2330,12 @@ document.addEventListener('DOMContentLoaded', function() {
     };
     let pdfJsLoadingPromise = null;
     let archivoPreviewCloseTimer = null;
+    let adjacentPreviewTimer = null;
+    let adjacentPreviewIdleId = null;
     const archivoPreviewCache = {
         pdf: new Map(),
         pdfLoading: new Map(),
+        pdfViews: new Map(),
         spreadsheetFrames: new Map(),
     };
 
@@ -2357,8 +2350,10 @@ document.addEventListener('DOMContentLoaded', function() {
             return;
         }
 
+        prunePreviewCacheForFiles(supportedFiles);
         archivoPreviewState.files = supportedFiles;
         archivoPreviewState.index = selectedIndex;
+        cancelAdjacentPreviewPreload();
         const backgroundDialog = document.querySelector('.report-modal-overlay:not(.hidden)');
         archivoPreviewState.backgroundDialog = backgroundDialog ? {
             element: backgroundDialog,
@@ -2414,6 +2409,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const content = document.getElementById('archivo-preview-content');
 
         archivoPreviewState.renderToken++;
+        cancelAdjacentPreviewPreload();
 
         if (!overlay || overlay.classList.contains('hidden')) return;
         if (overlay.classList.contains('archivo-preview-closing')) return;
@@ -2421,8 +2417,9 @@ document.addEventListener('DOMContentLoaded', function() {
         overlay.classList.add('archivo-preview-closing');
 
         archivoPreviewCloseTimer = setTimeout(() => {
+            deactivateSpreadsheetPreviews();
             if (content) {
-                preserveActiveSpreadsheetFrame(content);
+                preserveActiveFilePreview(content);
                 content.innerHTML = '';
             }
 
@@ -2455,6 +2452,7 @@ document.addEventListener('DOMContentLoaded', function() {
     function navigateArchivoPreview(direction) {
         if (!archivoPreviewState.files.length) return;
 
+        cancelAdjacentPreviewPreload();
         archivoPreviewState.index = (archivoPreviewState.index + direction + archivoPreviewState.files.length) % archivoPreviewState.files.length;
         renderArchivoPreviewOverlay();
     }
@@ -2469,6 +2467,48 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function getFileCacheKey(file) {
         return `${file.extension}:${file.id}:${file.name}`;
+    }
+
+    function disposePdfPreviewCacheEntry(key, cacheEntry) {
+        if (!cacheEntry) return;
+
+        if (cacheEntry.renderPromise) {
+            cacheEntry.evictWhenIdle = true;
+            cacheEntry.compactWhenIdle = true;
+            return;
+        }
+
+        cacheEntry.root?.remove();
+        archivoPreviewCache.pdfViews.delete(key);
+        const pdf = archivoPreviewCache.pdf.get(key);
+        archivoPreviewCache.pdf.delete(key);
+        if (pdf?.destroy) {
+            Promise.resolve(pdf.destroy()).catch(() => {});
+        }
+    }
+
+    function prunePreviewCacheForFiles(files) {
+        const allowedKeys = new Set(files.map((file) => getFileCacheKey(file)));
+
+        archivoPreviewCache.pdfViews.forEach((cacheEntry, key) => {
+            if (allowedKeys.has(key)) {
+                cacheEntry.evictWhenIdle = false;
+                return;
+            }
+            disposePdfPreviewCacheEntry(key, cacheEntry);
+        });
+
+        archivoPreviewCache.pdf.forEach((pdf, key) => {
+            if (allowedKeys.has(key) || archivoPreviewCache.pdfViews.has(key)) return;
+            archivoPreviewCache.pdf.delete(key);
+            if (pdf?.destroy) Promise.resolve(pdf.destroy()).catch(() => {});
+        });
+
+        archivoPreviewCache.spreadsheetFrames.forEach((entry, key) => {
+            if (allowedKeys.has(key)) return;
+            entry.root.remove();
+            archivoPreviewCache.spreadsheetFrames.delete(key);
+        });
     }
 
     function getAttachmentThumbHtml(file, icono, color, safeFileName, useSpreadsheetThumbnail = false) {
@@ -2529,7 +2569,9 @@ document.addEventListener('DOMContentLoaded', function() {
             if (!file || !file.canPreview) return;
 
             if (file.extension === 'pdf') {
-                renderPdfAttachmentThumbnail(file, thumb);
+                // Keep the lightweight file-type thumbnail. Rendering a PDF
+                // page here competes with modal scrolling on large files; the
+                // real preview is prepared only after user intent.
                 return;
             }
 
@@ -2558,32 +2600,28 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
-    async function renderPdfAttachmentThumbnail(file, thumb) {
-        try {
-            const pdfjsLib = await ensurePdfJsLoaded();
-            const pdf = await pdfjsLib.getDocument({ url: encodeURI(getPdfUrl(file)), withCredentials: true }).promise;
-            const page = await pdf.getPage(1);
-            const viewport = page.getViewport({ scale: 0.42 });
-            const canvas = document.createElement('canvas');
-            const context = canvas.getContext('2d');
-
-            canvas.width = Math.floor(viewport.width);
-            canvas.height = Math.floor(viewport.height);
-            await page.render({ canvasContext: context, viewport }).promise;
-
-            thumb.innerHTML = '';
-            thumb.appendChild(canvas);
-        } catch (error) {
-            console.warn('No se pudo generar miniatura PDF:', error);
-        }
-    }
-
     function preRenderPdfToCache(file) {
-        if (!file || archivoPreviewCache.pdfLoading.has(getFileCacheKey(file))) return;
-
+        if (!file) return Promise.resolve(null);
         const key = getFileCacheKey(file);
-        const task = renderPdfAttachmentThumbnail(file, document.createElement('div')).catch(() => {});
+        if (archivoPreviewCache.pdf.has(key)) {
+            return Promise.resolve(archivoPreviewCache.pdf.get(key));
+        }
+        if (archivoPreviewCache.pdfLoading.has(key)) {
+            return archivoPreviewCache.pdfLoading.get(key);
+        }
+
+        const task = ensurePdfJsLoaded()
+            .then((pdfjsLib) => pdfjsLib.getDocument({
+                url: encodeURI(getPdfUrl(file)),
+                withCredentials: true,
+            }).promise)
+            .then((pdf) => {
+                archivoPreviewCache.pdf.set(key, pdf);
+                return pdf;
+            })
+            .finally(() => archivoPreviewCache.pdfLoading.delete(key));
         archivoPreviewCache.pdfLoading.set(key, task);
+        return task;
     }
 
     function getPreviewCacheHost() {
@@ -2598,13 +2636,22 @@ document.addEventListener('DOMContentLoaded', function() {
         return host;
     }
 
-    function schedulePreviewPreload(files) {
-        const supported = files.filter((file) => file.canPreview && ['pdf', 'xlsx', 'xls', 'jpg', 'jpeg', 'png'].includes(file.extension));
-        if (!supported.length) return;
+    function schedulePreviewPreload(files, modal) {
+        const images = files.filter((file) => (
+            file.canPreview && ['jpg', 'jpeg', 'png'].includes(file.extension)
+        ));
+        if (!images.length || !modal) return;
 
-        window.setTimeout(() => {
-            supported.slice(0, 2).forEach((file) => preloadArchivoPreview(file));
-        }, 450);
+        const preloadImages = () => {
+            if (modal.classList.contains('hidden')) return;
+            images.slice(0, 2).forEach((file) => preloadArchivoPreview(file));
+        };
+
+        if ('requestIdleCallback' in window) {
+            window.requestIdleCallback(preloadImages);
+        } else {
+            window.setTimeout(preloadImages, 800);
+        }
     }
 
     function preloadArchivoPreview(file) {
@@ -2617,13 +2664,69 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         if (file.extension === 'pdf') {
-            preRenderPdfToCache(file);
+            warmPdfView(file);
             return;
         }
 
         if (['xlsx', 'xls'].includes(file.extension)) {
             ensureSpreadsheetFrame(file, true);
         }
+    }
+
+    function cancelAdjacentPreviewPreload() {
+        if (adjacentPreviewTimer) {
+            window.clearTimeout(adjacentPreviewTimer);
+            adjacentPreviewTimer = null;
+        }
+
+        if (adjacentPreviewIdleId !== null && 'cancelIdleCallback' in window) {
+            window.cancelIdleCallback(adjacentPreviewIdleId);
+        }
+        adjacentPreviewIdleId = null;
+    }
+
+    function getAdjacentPreviewFile(direction) {
+        const files = archivoPreviewState.files;
+        if (files.length < 2) return null;
+
+        const targetIndex = (archivoPreviewState.index + direction + files.length) % files.length;
+        return files[targetIndex] || null;
+    }
+
+    function preloadAdjacentArchivoPreview(direction) {
+        const file = getAdjacentPreviewFile(direction);
+        if (file) preloadArchivoPreview(file);
+    }
+
+    function isArchivoPreviewOpen() {
+        const overlay = document.getElementById('archivo-preview-overlay');
+        return Boolean(
+            overlay
+            && !overlay.classList.contains('hidden')
+            && !overlay.classList.contains('archivo-preview-closing')
+        );
+    }
+
+    function scheduleAdjacentPreviewPreload(currentFile, direction = 1) {
+        if (!currentFile || archivoPreviewState.files.length < 2) return;
+
+        cancelAdjacentPreviewPreload();
+        const currentKey = getFileCacheKey(currentFile);
+        const run = () => {
+            adjacentPreviewIdleId = null;
+            const activeFile = archivoPreviewState.files[archivoPreviewState.index];
+            if (!isArchivoPreviewOpen() || !activeFile || getFileCacheKey(activeFile) !== currentKey) return;
+            preloadAdjacentArchivoPreview(direction);
+        };
+
+        adjacentPreviewTimer = window.setTimeout(() => {
+            adjacentPreviewTimer = null;
+            if ('requestIdleCallback' in window) {
+                adjacentPreviewIdleId = window.requestIdleCallback(run);
+            } else {
+                adjacentPreviewTimer = window.setTimeout(run, 300);
+            }
+        }, 250);
     }
 
     function renderArchivoPreviewOverlay() {
@@ -2640,6 +2743,8 @@ document.addEventListener('DOMContentLoaded', function() {
 
         if (!content) return;
         const renderToken = ++archivoPreviewState.renderToken;
+        deactivateSpreadsheetPreviews();
+        preserveActiveFilePreview(content);
 
         const extension = file.extension;
         const previewUrl = getPreviewUrl(file);
@@ -2665,6 +2770,12 @@ document.addEventListener('DOMContentLoaded', function() {
             content.innerHTML = `
                 <img src="${previewUrl}" alt="${escapeHtml(file.name)}" class="archivo-preview-surface max-w-full max-h-full object-contain shadow-2xl bg-white">
             `;
+            const image = content.querySelector('img');
+            if (image?.complete) {
+                scheduleAdjacentPreviewPreload(file);
+            } else {
+                image?.addEventListener('load', () => scheduleAdjacentPreviewPreload(file), { once: true });
+            }
             return;
         }
 
@@ -2676,11 +2787,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
         if (['xlsx', 'xls'].includes(extension)) {
             content.className = 'archivo-preview-content--spreadsheet';
-            content.innerHTML = `
-                <div class="archivo-preview-surface relative w-full max-w-[86vw] h-[calc(100dvh-6rem)] bg-white shadow-2xl">
-                    ${loadingHtml}
-                </div>
-            `;
+            content.replaceChildren();
             renderSpreadsheetPreview(file, content, renderToken);
             return;
         }
@@ -2736,101 +2843,144 @@ document.addEventListener('DOMContentLoaded', function() {
         let entry = archivoPreviewCache.spreadsheetFrames.get(key);
 
         if (!entry) {
+            const root = document.createElement('div');
+            root.className = 'archivo-spreadsheet-cache-entry';
+            root.dataset.previewCacheKey = key;
+            root.setAttribute('aria-hidden', 'true');
+            root.innerHTML = `
+                <div class="archivo-preview-surface relative w-full max-w-[86vw] h-[calc(100dvh-6rem)] bg-white shadow-2xl">
+                    <div class="archivo-preview-loader absolute inset-0 z-10 flex items-center justify-center bg-white">
+                        <div class="archivo-preview-spinner" aria-hidden="true"></div>
+                    </div>
+                </div>
+            `;
             const iframe = document.createElement('iframe');
             iframe.src = `${getPreviewUrl(file)}?embed=1`;
             iframe.title = file.name;
             iframe.dataset.previewCacheKey = key;
             iframe.className = 'w-full h-full border-0 bg-white opacity-0 transition-opacity duration-200';
 
-            entry = { iframe, loaded: false };
+            entry = { root, iframe, loaded: false };
             iframe.addEventListener('load', () => {
                 entry.loaded = true;
                 iframe.classList.remove('opacity-0');
-                const loader = iframe.parentElement?.querySelector('.archivo-preview-loader');
+                const loader = root.querySelector('.archivo-preview-loader');
                 if (loader) loader.remove();
+
+                const activeFile = archivoPreviewState.files[archivoPreviewState.index];
+                if (
+                    root.classList.contains('is-active')
+                    && activeFile
+                    && getFileCacheKey(activeFile) === key
+                ) {
+                    scheduleAdjacentPreviewPreload(file);
+                }
             });
 
             archivoPreviewCache.spreadsheetFrames.set(key, entry);
-            getPreviewCacheHost().appendChild(iframe);
-        }
-
-        if (preloadOnly && !entry.iframe.parentElement) {
-            getPreviewCacheHost().appendChild(entry.iframe);
+            root.querySelector('.archivo-preview-surface')?.appendChild(iframe);
+            document.getElementById('archivo-spreadsheet-deck')?.appendChild(root);
         }
 
         return entry;
     }
 
     function renderSpreadsheetPreview(file, content, renderToken) {
-        const surface = content.querySelector('.archivo-preview-surface');
-        if (!surface) return;
-
         const entry = ensureSpreadsheetFrame(file);
         if (renderToken !== archivoPreviewState.renderToken) return;
 
-        entry.iframe.className = `w-full h-full border-0 bg-white transition-opacity duration-200 ${entry.loaded ? '' : 'opacity-0'}`;
-        surface.appendChild(entry.iframe);
+        entry.root.classList.add('is-active');
+        entry.root.setAttribute('aria-hidden', 'false');
+        document.getElementById('archivo-spreadsheet-deck')?.setAttribute('aria-hidden', 'false');
 
         if (entry.loaded) {
-            const loader = surface.querySelector('.archivo-preview-loader');
+            const loader = entry.root.querySelector('.archivo-preview-loader');
             if (loader) loader.remove();
-        } else {
-            showPreviewLoaderIfStillLoading(content, renderToken);
+            scheduleAdjacentPreviewPreload(file);
         }
     }
 
-    function preserveActiveSpreadsheetFrame(content) {
-        const iframe = content.querySelector('iframe[data-preview-cache-key]');
-        if (!iframe) return;
+    function deactivateSpreadsheetPreviews() {
+        const deck = document.getElementById('archivo-spreadsheet-deck');
+        if (!deck) return;
 
-        getPreviewCacheHost().appendChild(iframe);
+        deck.setAttribute('aria-hidden', 'true');
+        deck.querySelectorAll('.archivo-spreadsheet-cache-entry.is-active').forEach((entry) => {
+            entry.classList.remove('is-active');
+            entry.setAttribute('aria-hidden', 'true');
+        });
     }
 
-    async function renderPdfPreview(file, pdfUrl, loadingHtml, renderToken) {
-        const content = document.getElementById('archivo-preview-content');
+    function preserveActiveFilePreview(content) {
         if (!content) return;
 
-        const safeName = escapeHtml(file.name);
-        const sourceUrl = encodeURI(pdfUrl);
+        const pdfView = content.querySelector('[data-pdf-preview-cache-key]');
+        if (pdfView) {
+            const cacheEntry = archivoPreviewCache.pdfViews.get(pdfView.dataset.pdfPreviewCacheKey);
+            getPreviewCacheHost().appendChild(pdfView);
+            compactInactivePdfView(cacheEntry);
+        }
+    }
 
-        content.className = 'archivo-preview-content--pdf';
-        content.innerHTML = `
-            <div id="pdf-preview-frame" class="relative w-full max-w-5xl min-h-[calc(100vh-9rem)]">
-                ${loadingHtml}
-                <div id="pdf-preview-pages" class="flex flex-col items-center gap-5" aria-label="Previsualizacion PDF: ${safeName}"></div>
-            </div>
-        `;
-        showPreviewLoaderIfStillLoading(content, renderToken);
+    function compactInactivePdfView(cacheEntry) {
+        if (!cacheEntry || isPdfViewActive(cacheEntry.root)) return;
 
-        try {
-            const pdfjsLib = await ensurePdfJsLoaded();
-            if (renderToken !== archivoPreviewState.renderToken) return;
+        if (cacheEntry.renderPromise) {
+            cacheEntry.compactWhenIdle = true;
+            return;
+        }
 
-            const loadingTask = pdfjsLib.getDocument({ url: sourceUrl, withCredentials: true });
-            const pdf = await loadingTask.promise;
-            if (renderToken !== archivoPreviewState.renderToken) return;
+        const renderedPages = Array.from(cacheEntry.pagesContainer?.children || []);
+        renderedPages.slice(1).forEach((page) => page.remove());
+        cacheEntry.renderedPages = Math.min(cacheEntry.renderedPages, 1);
+        cacheEntry.complete = Boolean(cacheEntry.pdf && cacheEntry.pdf.numPages <= 1);
+        cacheEntry.compactWhenIdle = false;
+    }
 
-            const frame = document.getElementById('pdf-preview-frame');
-            const pagesContainer = document.getElementById('pdf-preview-pages');
-            if (!frame || !pagesContainer) return;
+    function isPdfViewActive(root) {
+        const overlay = document.getElementById('archivo-preview-overlay');
+        return Boolean(
+            root?.closest('#archivo-preview-content')
+            && overlay
+            && !overlay.classList.contains('hidden')
+            && !overlay.classList.contains('archivo-preview-closing')
+        );
+    }
 
-            const firstPage = await pdf.getPage(1);
-            const baseViewport = firstPage.getViewport({ scale: 1 });
-            const availableWidth = Math.max(320, Math.min(frame.clientWidth - 16, 930));
-            const scale = Math.max(0.8, Math.min(1.65, availableWidth / baseViewport.width));
-            const outputScale = Math.min(window.devicePixelRatio || 1, 2);
+    function continuePdfViewRendering(file, sourceUrl, cacheEntry) {
+        if (cacheEntry.complete || cacheEntry.renderPromise) return;
 
-            for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
-                if (renderToken !== archivoPreviewState.renderToken) return;
+        cacheEntry.renderPromise = (async () => {
+            const pdf = cacheEntry.pdf || await preRenderPdfToCache(file);
+            if (!pdf || !cacheEntry.pagesContainer) throw new Error('No se pudo preparar el PDF');
+            cacheEntry.pdf = pdf;
 
-                const page = pageNumber === 1 ? firstPage : await pdf.getPage(pageNumber);
-                const viewport = page.getViewport({ scale });
+            if (!cacheEntry.scale) {
+                const firstPage = await pdf.getPage(1);
+                const baseViewport = firstPage.getViewport({ scale: 1 });
+                const previewWidth = cacheEntry.root.clientWidth || Math.min(window.innerWidth - 96, 960);
+                const availableWidth = Math.max(320, Math.min(previewWidth - 16, 930));
+                cacheEntry.scale = Math.max(0.8, Math.min(1.65, availableWidth / baseViewport.width));
+                cacheEntry.outputScale = Math.min(window.devicePixelRatio || 1, 2);
+                cacheEntry.firstPage = firstPage;
+            }
+
+            for (let pageNumber = cacheEntry.renderedPages + 1; pageNumber <= pdf.numPages; pageNumber++) {
+                // Always prepare the first page. Remaining pages pause when the
+                // user closes the viewer or moves to another file, and resume
+                // from this point the next time the PDF is shown.
+                if (pageNumber > 1 && !isPdfViewActive(cacheEntry.root)) break;
+
+                const page = pageNumber === 1 && cacheEntry.firstPage
+                    ? cacheEntry.firstPage
+                    : await pdf.getPage(pageNumber);
+                const viewport = page.getViewport({ scale: cacheEntry.scale });
                 const canvas = document.createElement('canvas');
                 const context = canvas.getContext('2d');
                 const pageWrap = document.createElement('div');
 
-                canvas.width = Math.floor(viewport.width * outputScale);
-                canvas.height = Math.floor(viewport.height * outputScale);
+                canvas.width = Math.floor(viewport.width * cacheEntry.outputScale);
+                canvas.height = Math.floor(viewport.height * cacheEntry.outputScale);
                 canvas.style.width = `${Math.floor(viewport.width)}px`;
                 canvas.style.height = `${Math.floor(viewport.height)}px`;
                 canvas.className = 'block bg-white shadow-2xl';
@@ -2841,22 +2991,29 @@ document.addEventListener('DOMContentLoaded', function() {
                 await page.render({
                     canvasContext: context,
                     viewport,
-                    transform: outputScale !== 1 ? [outputScale, 0, 0, outputScale, 0, 0] : null,
+                    transform: cacheEntry.outputScale !== 1
+                        ? [cacheEntry.outputScale, 0, 0, cacheEntry.outputScale, 0, 0]
+                        : null,
                 }).promise;
 
-                if (renderToken !== archivoPreviewState.renderToken) return;
-
-                pagesContainer.appendChild(pageWrap);
+                cacheEntry.pagesContainer.appendChild(pageWrap);
+                cacheEntry.renderedPages = pageNumber;
 
                 if (pageNumber === 1) {
-                    const loader = frame.querySelector('.absolute.inset-0');
-                    if (loader) loader.remove();
+                    cacheEntry.firstPageReady = true;
+                    cacheEntry.root.querySelector('.archivo-preview-loader')?.remove();
+                    if (isPdfViewActive(cacheEntry.root)) {
+                        scheduleAdjacentPreviewPreload(file);
+                    }
                 }
             }
-        } catch (error) {
-            if (renderToken !== archivoPreviewState.renderToken) return;
 
-            content.innerHTML = `
+            cacheEntry.complete = cacheEntry.renderedPages >= pdf.numPages;
+        })().catch((error) => {
+            console.warn('No se pudo mostrar el PDF:', error);
+            if (cacheEntry.renderedPages > 0) return;
+
+            cacheEntry.root.innerHTML = `
                 <div class="text-center text-white/80 font-lora max-w-md">
                     <i class="fas fa-file-pdf text-5xl mb-4"></i>
                     <p class="mb-4">No se pudo cargar la previsualizacion del PDF en el visor interno.</p>
@@ -2866,7 +3023,92 @@ document.addEventListener('DOMContentLoaded', function() {
                     </a>
                 </div>
             `;
+        }).finally(() => {
+            cacheEntry.renderPromise = null;
+            if (cacheEntry.evictWhenIdle) {
+                if (isPdfViewActive(cacheEntry.root)) {
+                    cacheEntry.evictWhenIdle = false;
+                } else {
+                    disposePdfPreviewCacheEntry(getFileCacheKey(file), cacheEntry);
+                    return;
+                }
+            }
+            if (cacheEntry.compactWhenIdle) {
+                if (isPdfViewActive(cacheEntry.root)) {
+                    cacheEntry.compactWhenIdle = false;
+                } else {
+                    compactInactivePdfView(cacheEntry);
+                }
+            }
+        });
+    }
+
+    function createPdfCacheEntry(file, loadingHtml) {
+        const cacheKey = getFileCacheKey(file);
+        const frame = document.createElement('div');
+        frame.className = 'archivo-preview-pdf-frame relative w-full max-w-5xl min-h-[calc(100vh-9rem)]';
+        frame.dataset.pdfPreviewCacheKey = cacheKey;
+        frame.innerHTML = `
+            ${loadingHtml}
+            <div class="archivo-preview-pdf-pages flex flex-col items-center gap-5" aria-label="Previsualizacion PDF: ${escapeHtml(file.name)}"></div>
+        `;
+
+        const cacheEntry = {
+            root: frame,
+            complete: false,
+            firstPageReady: false,
+            renderPromise: null,
+            renderedPages: 0,
+            pagesContainer: frame.querySelector('.archivo-preview-pdf-pages'),
+            pdf: null,
+            scale: null,
+            outputScale: 1,
+            firstPage: null,
+            compactWhenIdle: false,
+            evictWhenIdle: false,
+        };
+        archivoPreviewCache.pdfViews.set(cacheKey, cacheEntry);
+        return cacheEntry;
+    }
+
+    function warmPdfView(file) {
+        const cacheKey = getFileCacheKey(file);
+        if (archivoPreviewCache.pdfViews.has(cacheKey)) return;
+
+        const loadingHtml = `
+            <div class="archivo-preview-loader hidden absolute inset-0 z-10 flex items-center justify-center bg-white">
+                <div class="archivo-preview-spinner" aria-hidden="true"></div>
+            </div>
+        `;
+        const cacheEntry = createPdfCacheEntry(file, loadingHtml);
+        getPreviewCacheHost().appendChild(cacheEntry.root);
+        continuePdfViewRendering(file, encodeURI(getPdfUrl(file)), cacheEntry);
+    }
+
+    function renderPdfPreview(file, pdfUrl, loadingHtml, renderToken) {
+        const content = document.getElementById('archivo-preview-content');
+        if (!content) return;
+
+        const sourceUrl = encodeURI(pdfUrl);
+        const cacheKey = getFileCacheKey(file);
+        const cachedView = archivoPreviewCache.pdfViews.get(cacheKey);
+
+        content.className = 'archivo-preview-content--pdf';
+        if (cachedView) {
+            content.replaceChildren(cachedView.root);
+            if (!cachedView.firstPageReady) {
+                cachedView.root.querySelector('.archivo-preview-loader')?.classList.remove('hidden');
+            } else {
+                scheduleAdjacentPreviewPreload(file);
+            }
+            continuePdfViewRendering(file, sourceUrl, cachedView);
+            return;
         }
+
+        const cacheEntry = createPdfCacheEntry(file, loadingHtml);
+        content.replaceChildren(cacheEntry.root);
+        showPreviewLoaderIfStillLoading(content, renderToken);
+        continuePdfViewRendering(file, sourceUrl, cacheEntry);
     }
 
     function escapeHtml(value) {
@@ -2884,15 +3126,40 @@ document.addEventListener('DOMContentLoaded', function() {
 
         overlay.dataset.previewControlsBound = 'true';
         overlay.querySelector('#archivo-preview-close')?.addEventListener('click', closeArchivoPreview);
-        overlay.querySelector('#archivo-preview-prev')?.addEventListener('click', () => navigateArchivoPreview(-1));
-        overlay.querySelector('#archivo-preview-next')?.addEventListener('click', () => navigateArchivoPreview(1));
+
+        const bindNavigationIntent = (button, direction) => {
+            if (!button) return;
+
+            let intentTimer = null;
+            const clearIntent = () => {
+                if (!intentTimer) return;
+                window.clearTimeout(intentTimer);
+                intentTimer = null;
+            };
+            const preloadTarget = () => {
+                clearIntent();
+                preloadAdjacentArchivoPreview(direction);
+            };
+
+            button.addEventListener('pointerenter', () => {
+                clearIntent();
+                intentTimer = window.setTimeout(preloadTarget, 120);
+            });
+            button.addEventListener('pointerleave', clearIntent);
+            button.addEventListener('focus', preloadTarget);
+            button.addEventListener('pointerdown', preloadTarget);
+            button.addEventListener('click', () => navigateArchivoPreview(direction));
+        };
+
+        bindNavigationIntent(overlay.querySelector('#archivo-preview-prev'), -1);
+        bindNavigationIntent(overlay.querySelector('#archivo-preview-next'), 1);
 
         overlay.addEventListener('click', function(e) {
             const isControlClick = e.target.closest(
                 '#archivo-preview-header, #archivo-preview-prev, #archivo-preview-next, #archivo-preview-close, #archivo-preview-open, #archivo-preview-download'
             );
             const isFileSurfaceClick = e.target.closest('.archivo-preview-surface');
-            const isPreviewContentClick = e.target.closest('#archivo-preview-content');
+            const isPreviewContentClick = e.target.closest('#archivo-preview-content, #archivo-spreadsheet-deck');
 
             if (!isControlClick && !isFileSurfaceClick && (e.target === this || isPreviewContentClick)) {
                 closeArchivoPreview();
@@ -2967,9 +3234,11 @@ document.addEventListener('DOMContentLoaded', function() {
         return estilos[extension] || estilos.default;
     }
     
-    function obtenerTamañoAleatorio() {
-        const tamanios = ['2.1 MB', '1.5 MB', '3.2 MB', '856 KB', '4.7 MB'];
-        return tamanios[Math.floor(Math.random() * tamanios.length)];
+    function formatFileSize(bytes) {
+        const size = Number(bytes || 0);
+        if (!Number.isFinite(size) || size <= 0) return 'Tamaño no disponible';
+        if (size < 1024 * 1024) return `${Math.max(1, Math.round(size / 1024))} KB`;
+        return `${(size / 1024 / 1024).toFixed(1)} MB`;
     }
     
     console.log('=== SISTEMA DE MODALES INICIALIZADO ===');
@@ -3222,8 +3491,10 @@ document.addEventListener('DOMContentLoaded', function() {
         // Abrir previsualizacion al hacer click en la tarjeta del archivo
         if (e.target.closest('.archivo-preview-card') && !e.target.closest('.archivo-action') && !e.target.closest('.descargar-archivo')) {
             e.preventDefault();
+            e.stopPropagation();
             const card = e.target.closest('.archivo-preview-card');
             window.openArchivoPreviewFromCard(card, e);
+            return;
         }
 
         // Abrir previsualizacion desde el boton flotante

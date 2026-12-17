@@ -128,6 +128,8 @@ it('lists pending differences as a readable current-versus-proposed comparison',
         'label' => 'Causa de defunción',
         'previous' => 'ENVENENAMIENTO RES',
         'proposed' => 'EXPO FUEGO Y HUMO RESIDENCIA',
+        'decision_group' => 'cause_cie',
+        'decision_group_label' => 'Causa y clasificación CIE',
     ]);
     expect($fields['cie_cause_code']['previous'])->toBe('X478');
     expect($fields['cie_cause_code']['proposed'])->toBe('X080');
@@ -146,19 +148,71 @@ it('searches person names without depending on capitalization', function (): voi
         ->assertJsonPath('data.data.0.person_name', 'Geronimo Rodriguez Gonzalez');
 });
 
+it('keeps closed-card summaries compact across varied field groups', function (): void {
+    $scenario = importDifferenceScenario();
+    $difference = $scenario['difference'];
+    $route = route('statistic.import-differences', ['importId' => $scenario['importId']]);
+
+    $difference->update(['changed_fields' => ['sex']]);
+    $this->actingAs($scenario['administrator'])
+        ->getJson($route)
+        ->assertOk()
+        ->assertJsonPath('data.data.0.comparison_summary', '1 campo · Sexo');
+
+    $difference->update(['changed_fields' => ['sex', 'death_date']]);
+    $this->getJson($route)
+        ->assertOk()
+        ->assertJsonPath('data.data.0.comparison_summary', '2 campos · Sexo, Fecha');
+
+    $difference->update(['changed_fields' => [
+        'name',
+        'age',
+        'sex',
+        'death_date',
+        'residence_municipality_id',
+        'district_id',
+        'death_municipality_id',
+        'death_district_id',
+        'death_location_id',
+        'death_cause_id',
+        'cie_cause_code',
+        'cie_cause_description',
+    ]]);
+    $this->getJson($route)
+        ->assertOk()
+        ->assertJsonPath('data.data.0.field_count', 12)
+        ->assertJsonPath('data.data.0.comparison_summary', '12 campos · Identidad, Edad +6');
+});
+
 it('offers one record-level comparison without alternate review modes', function (): void {
     $scenario = importDifferenceScenario();
 
     $this->actingAs($scenario['administrator'])
         ->get(route('statistic.import-differences-view', ['importId' => $scenario['importId']]))
         ->assertOk()
+        ->assertSee('is-compact-review', false)
         ->assertSee('Pendientes')
         ->assertSee('Resueltas')
+        ->assertSee('Todas las pendientes:')
         ->assertSee('Conservar actual')
         ->assertSee('Usar archivo')
+        ->assertSee('data-start-bulk-decisions="keep"', false)
+        ->assertSee('data-start-bulk-decisions="apply"', false)
+        ->assertDontSee('Ver diseño actual')
+        ->assertDontSee('Probar diseño optimizado')
         ->assertDontSee('Vista enfocada')
         ->assertDontSee('Vista general')
         ->assertDontSee('Aplicar a todos');
+
+    $this->actingAs($scenario['administrator'])
+        ->get(route('statistic.import-differences-view', [
+            'importId' => $scenario['importId'],
+            'vista' => 'anterior',
+        ]))
+        ->assertOk()
+        ->assertSee('is-compact-review', false)
+        ->assertDontSee('Ver diseño actual')
+        ->assertDontSee('Probar diseño optimizado');
 });
 
 it('can combine decisions for independent fields and records the mixed resolution', function (): void {
@@ -336,6 +390,29 @@ it('confirms a default batch decision while preserving explicit exceptions', fun
         ->and($exception['difference']->fresh()->status)->toBe('kept');
 });
 
+it('can keep every pending record by default while applying an explicit exception', function (): void {
+    $scenario = importDifferenceScenario();
+    $exception = addImportDifferenceRecord($scenario, '240395899');
+
+    $this->actingAs($scenario['administrator'])
+        ->postJson(route('statistic.resolve-import-differences-batch', ['importId' => $scenario['importId']]), [
+            'default_decision' => 'keep',
+            'exceptions' => [
+                ['id' => $exception['difference']->id, 'decision' => 'apply'],
+            ],
+        ])
+        ->assertOk()
+        ->assertJsonPath('ok', true)
+        ->assertJsonPath('data.total', 2)
+        ->assertJsonPath('data.applied', 1)
+        ->assertJsonPath('data.kept', 1);
+
+    expect($scenario['death']->fresh()->death_cause_id)->toBe($scenario['previousCause']->id)
+        ->and($exception['death']->fresh()->death_cause_id)->toBe($scenario['proposedCause']->id)
+        ->and($scenario['difference']->fresh()->status)->toBe('kept')
+        ->and($exception['difference']->fresh()->status)->toBe('applied');
+});
+
 it('rolls back every batch decision when one record changed after import', function (): void {
     $scenario = importDifferenceScenario();
     $conflict = addImportDifferenceRecord($scenario, '240395898');
@@ -397,6 +474,55 @@ it('reopens a kept decision when it is undone', function (): void {
         ->and($scenario['difference']->fresh()->status)->toBe('pending');
 });
 
+it('can reopen an expired decision and preserves its resolution history', function (): void {
+    $scenario = importDifferenceScenario();
+
+    $this->actingAs($scenario['administrator'])
+        ->postJson(route('statistic.resolve-import-difference', ['differenceId' => $scenario['difference']->id]), [
+            'decision' => 'apply',
+        ])
+        ->assertOk();
+
+    $scenario['difference']->update(['resolved_at' => now()->subMinutes(5)]);
+
+    $this->actingAs($scenario['administrator'])
+        ->postJson(route('statistic.reopen-import-difference', ['differenceId' => $scenario['difference']->id]))
+        ->assertOk()
+        ->assertJsonPath('data.status', 'pending');
+
+    $death = $scenario['death']->fresh();
+    $difference = $scenario['difference']->fresh();
+    expect($death->death_cause_id)->toBe($scenario['previousCause']->id)
+        ->and($death->cie_cause_code)->toBe('X478')
+        ->and($difference->status)->toBe('pending')
+        ->and($difference->field_decisions)->toBeNull()
+        ->and($difference->resolved_at)->toBeNull()
+        ->and(collect($difference->resolution_history)->pluck('action')->all())
+        ->toBe(['resolved', 'reopened'])
+        ->and($difference->resolution_history[1]['previous_status'])->toBe('applied')
+        ->and($difference->resolution_history[1]['previous_resolved_by_user_id'])->toBe($scenario['administrator']->id);
+});
+
+it('refuses to reopen a decision when the resolved values changed afterward', function (): void {
+    $scenario = importDifferenceScenario();
+
+    $this->actingAs($scenario['administrator'])
+        ->postJson(route('statistic.resolve-import-difference', ['differenceId' => $scenario['difference']->id]), [
+            'decision' => 'apply',
+        ])
+        ->assertOk();
+
+    $scenario['death']->update(['cie_cause_code' => 'W999']);
+    $scenario['difference']->update(['resolved_at' => now()->subMinutes(5)]);
+
+    $this->actingAs($scenario['administrator'])
+        ->postJson(route('statistic.reopen-import-difference', ['differenceId' => $scenario['difference']->id]))
+        ->assertConflict();
+
+    expect($scenario['death']->fresh()->cie_cause_code)->toBe('W999')
+        ->and($scenario['difference']->fresh()->status)->toBe('applied');
+});
+
 it('refuses to undo when the resolved record changed afterward', function (): void {
     $scenario = importDifferenceScenario();
 
@@ -454,7 +580,8 @@ it('separates pending and resolved differences for the selected import', functio
         ]))
         ->assertOk()
         ->assertJsonPath('data.data.0.can_undo', false)
-        ->assertJsonPath('data.data.0.undo_expires_at', null);
+        ->assertJsonPath('data.data.0.undo_expires_at', null)
+        ->assertJsonPath('data.data.0.can_reopen', true);
 });
 
 it('refuses to overwrite a record that changed after the import', function (): void {

@@ -5769,11 +5769,6 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
         align-items: stretch;
     }
 
-    .statistics-import-differences-page .import-differences-view-preview {
-        width: 100%;
-        justify-content: center;
-    }
-
     .statistics-import-differences-page.is-compact-review .import-differences-list {
         padding: .625rem .75rem .9rem;
     }
@@ -6453,6 +6448,39 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
     margin-left: auto;
 }
 
+.statistics-import-differences-page.is-compact-review .import-difference-bulk-scope {
+    color: var(--ui-text-secondary, #526278);
+    font-size: .68rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-bulk-label-short {
+    display: none;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-bulk-summary {
+    display: grid;
+    min-width: 7.25rem;
+    gap: .05rem;
+    color: var(--ui-text-secondary, #526278);
+    font-size: .62rem;
+    line-height: 1.25;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-bulk-summary strong {
+    color: var(--ui-text, #0f2744);
+    font-size: .69rem;
+    font-variant-numeric: tabular-nums;
+    font-weight: 650;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-bulk-summary span {
+    font-variant-numeric: tabular-nums;
+}
+
 .statistics-import-differences-page.is-compact-review .import-difference-bulk-tab-action[hidden] {
     display: none;
 }
@@ -6500,17 +6528,6 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
     font-size: .64rem;
     font-variant-numeric: tabular-nums;
     line-height: 1.25;
-}
-
-.statistics-import-differences-page.is-compact-review .import-difference-bulk-exception {
-    color: var(--ui-text-secondary, #526278);
-    font-size: .68rem;
-    font-weight: 600;
-    white-space: nowrap;
-}
-
-.statistics-import-differences-page.is-compact-review .import-difference-bulk-exception-short {
-    display: none;
 }
 
 .statistics-import-differences-page.is-compact-review .import-difference-accordion {
@@ -6615,11 +6632,21 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
 
 .statistics-import-differences-page.is-compact-review .import-difference-accordion-summary {
     display: grid;
+    min-width: 0;
+    max-width: min(25rem, 42vw);
     justify-items: end;
     gap: .12rem;
     color: var(--failed-muted, #64748b);
     font-size: .68rem;
     line-height: 1.3;
+    white-space: nowrap;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-accordion-summary-line {
+    display: block;
+    overflow: hidden;
+    max-width: 100%;
+    text-overflow: ellipsis;
     white-space: nowrap;
 }
 
@@ -6637,10 +6664,36 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
 }
 
 .statistics-import-differences-page.is-compact-review .import-difference-plain-value.is-prepared {
-    outline: 1px solid #b8c4d2;
+    outline: 1px solid rgba(112, 10, 55, .34);
     outline-offset: -1px;
-    background: #fbfcfe;
+    background: #fff8fb;
     color: var(--failed-ink, #0f2744);
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-plain-value.is-muted {
+    background: #f8fafc;
+    color: #718096;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-plain-value.is-muted .import-difference-value-copy {
+    opacity: .68;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-value-copy {
+    min-width: 0;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-value-copy strong,
+.statistics-import-differences-page.is-compact-review .import-difference-value-copy small {
+    display: block;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-value-copy small {
+    margin-top: .14rem;
+    color: var(--ui-text-muted, #64748b);
+    font-size: .66rem;
+    font-weight: 400;
+    line-height: 1.35;
 }
 
 .statistics-import-differences-page.is-compact-review .import-difference-prepared-indicator {
@@ -6649,17 +6702,33 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
 }
 
 .statistics-import-differences-page.is-compact-review .import-difference-compact-actions .ui-button.is-prepared {
-    border-color: #aebccc;
-    background: #fbfcfe;
-    color: #344054;
+    border-color: var(--brand-primary, #611132);
+    background: var(--brand-primary, #611132);
+    color: #fff;
     font-weight: 650;
-    box-shadow: none;
+    box-shadow: 0 2px 5px rgba(112, 10, 55, .14);
 }
 
 .statistics-import-differences-page.is-compact-review .import-difference-compact-actions .ui-button.is-prepared:hover:not(:disabled) {
-    border-color: #8291a5;
-    background: #f7f9fc;
+    border-color: var(--brand-primary-hover, #4a0e26);
+    background: var(--brand-primary-hover, #4a0e26);
+    color: #fff;
+}
+
+.statistics-import-differences-page.is-compact-review
+    .import-difference-card--resolved
+    .import-difference-plain-value--current.is-selected {
+    background: #f2f4f7;
+    box-shadow: inset 0 0 0 1px #cbd5e1;
     color: var(--failed-ink, #0f2744);
+}
+
+.statistics-import-differences-page.is-compact-review
+    .import-difference-card--resolved
+    .import-difference-plain-value--imported.is-selected {
+    background: #f2f8f4;
+    box-shadow: inset 0 0 0 1px #c9e2d2;
+    color: #123f2a;
 }
 
 .statistics-import-differences-page.is-compact-review .import-difference-compact-actions .ui-button.is-prepared:focus-visible {
@@ -6718,14 +6787,30 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
 }
 
 @media (max-width: 760px) {
+    .users-management-page.statistics-import-differences-page.is-compact-review .users-table-card > nav.import-differences-tabs {
+        height: auto !important;
+        min-height: 2.75rem;
+        max-height: none;
+        flex-wrap: wrap;
+        row-gap: .4rem;
+        padding-bottom: .45rem;
+    }
+
+    .statistics-import-differences-page.is-compact-review .import-difference-bulk-tab-action {
+        width: 100%;
+        justify-content: flex-end;
+        margin-left: 0;
+    }
+
     .statistics-import-differences-page.is-compact-review .import-difference-accordion-trigger {
         grid-template-columns: 1.4rem minmax(0, 1fr) 1rem;
     }
 
     .statistics-import-differences-page.is-compact-review .import-difference-accordion-summary {
         grid-column: 2;
+        width: 100%;
+        max-width: 100%;
         justify-items: start;
-        white-space: normal;
     }
 
     .statistics-import-differences-page.is-compact-review .import-difference-accordion-chevron {
@@ -6739,16 +6824,22 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
         padding-inline: .55rem;
     }
 
-    .statistics-import-differences-page.is-compact-review .import-difference-bulk-exception-wide {
+    .statistics-import-differences-page.is-compact-review .import-difference-bulk-label-wide {
         display: none;
     }
 
-    .statistics-import-differences-page.is-compact-review .import-difference-bulk-exception-short {
+    .statistics-import-differences-page.is-compact-review .import-difference-bulk-label-short {
         display: inline;
     }
 
-    .statistics-import-differences-page.is-compact-review .import-difference-bulk-cancel span {
+    .statistics-import-differences-page.is-compact-review .import-difference-bulk-scope {
         display: none;
+    }
+
+    .statistics-import-differences-page.is-compact-review .import-difference-bulk-summary {
+        min-width: 0;
+        margin-right: auto;
+        text-align: left;
     }
 
     .statistics-import-differences-page.is-compact-review .import-difference-accordion-trigger {
@@ -6813,6 +6904,18 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
 .statistics-import-differences-page .import-differences-empty {
     min-height: 13rem;
     background: var(--ui-surface, #fff);
+}
+
+.statistics-import-differences-page .import-differences-empty-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: .5rem;
+    margin-top: .35rem;
+}
+
+.statistics-import-differences-page .import-differences-empty-actions .users-table-state-action {
+    margin-top: 0;
 }
 
 /* A filtered list with no matches follows the shared table-search pattern:

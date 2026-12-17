@@ -8,6 +8,7 @@ use App\Models\DeathLocation;
 use App\Models\District;
 use App\Models\ImportDifference;
 use App\Models\Municipality;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -66,6 +67,18 @@ class ImportDifferenceController extends Controller
         'residence' => 'Residencia',
         'death_area' => 'Ubicación de la defunción',
         'cause_cie' => 'Causa y clasificación CIE',
+    ];
+
+    private const DECISION_GROUP_SHORT_LABELS = [
+        'identity' => 'Identidad',
+        'age' => 'Edad',
+        'residence' => 'Residencia',
+        'death_area' => 'Ubicación de defunción',
+        'death_location_id' => 'Lugar de defunción',
+        'death_date' => 'Fecha',
+        'death_cause_id' => 'Causa',
+        'cause_cie' => 'Causa/CIE',
+        'sex' => 'Sexo',
     ];
 
     public function index(int $importId)
@@ -249,6 +262,10 @@ class ImportDifferenceController extends Controller
                 $difference->resolution_changes = $resolutionChanges;
                 $difference->resolved_by_user_id = $request->user()?->id;
                 $difference->resolved_at = now();
+                $this->recordResolutionEvent($difference, 'resolved', $request->user(), [
+                    'status' => $difference->status,
+                    'field_decisions' => $decisions,
+                ]);
                 $difference->save();
 
                 return [
@@ -314,7 +331,7 @@ class ImportDifferenceController extends Controller
                 $counts = ['apply' => 0, 'keep' => 0];
                 foreach ($differences as $difference) {
                     $decision = $exceptionDecisions->get((int) $difference->id, $validated['default_decision']);
-                    $this->resolvePendingRecord($difference, $decision, $request->user()?->id);
+                    $this->resolvePendingRecord($difference, $decision, $request->user());
                     $counts[$decision]++;
                 }
 
@@ -400,6 +417,14 @@ class ImportDifferenceController extends Controller
                     $death->fill($resolutionChanges)->save();
                 }
 
+                $difference->loadMissing('resolver');
+                $this->recordResolutionEvent($difference, 'undone', $request->user(), [
+                    'previous_status' => $difference->status,
+                    'previous_field_decisions' => $difference->field_decisions,
+                    'previous_resolved_by_user_id' => $difference->resolved_by_user_id,
+                    'previous_resolved_by' => $difference->resolver?->full_name,
+                    'previous_resolved_at' => optional($difference->resolved_at)?->toIso8601String(),
+                ]);
                 $difference->status = 'pending';
                 $difference->field_decisions = null;
                 $difference->resolution_changes = null;
@@ -432,7 +457,104 @@ class ImportDifferenceController extends Controller
         }
     }
 
-    private function resolvePendingRecord(ImportDifference $difference, string $decision, ?int $userId): void
+    public function reopen(Request $request, int $differenceId)
+    {
+        try {
+            $result = DB::transaction(function () use ($differenceId, $request) {
+                $difference = ImportDifference::query()
+                    ->with('resolver:id,name,first_last_name,second_last_name')
+                    ->lockForUpdate()
+                    ->findOrFail($differenceId);
+
+                if (! in_array($difference->status, ['applied', 'kept', 'mixed'], true)) {
+                    return ['status' => 409, 'message' => 'Esta diferencia ya no está resuelta.'];
+                }
+
+                if (
+                    in_array($difference->status, ['applied', 'mixed'], true)
+                    && $difference->getRawOriginal('resolution_changes') === null
+                ) {
+                    return ['status' => 409, 'message' => 'Esta decisión no tiene información suficiente para cambiarse.'];
+                }
+
+                $death = Death::query()->lockForUpdate()->find($difference->death_id);
+                if (! $death) {
+                    return ['status' => 409, 'message' => 'El registro original ya no está disponible.'];
+                }
+
+                $changedFields = array_values(array_intersect(
+                    $difference->changed_fields ?? [],
+                    self::EDITABLE_FIELDS
+                ));
+                $decisions = $difference->field_decisions ?? [];
+                if ($decisions === [] && in_array($difference->status, ['applied', 'kept'], true)) {
+                    $legacyDecision = $difference->status === 'applied' ? 'apply' : 'keep';
+                    $decisions = array_fill_keys($changedFields, $legacyDecision);
+                }
+
+                foreach ($changedFields as $field) {
+                    $decision = $decisions[$field] ?? null;
+                    if (! in_array($decision, ['apply', 'keep'], true)) {
+                        return ['status' => 409, 'message' => 'La decisión guardada está incompleta y no puede cambiarse de forma segura.'];
+                    }
+
+                    $expectedValue = $decision === 'apply'
+                        ? ($difference->proposed_values[$field] ?? null)
+                        : ($difference->previous_values[$field] ?? null);
+
+                    if (! $this->valuesMatch($field, $death->{$field}, $expectedValue)) {
+                        return [
+                            'status' => 409,
+                            'message' => 'El registro cambió después de la decisión. Revise los datos actuales antes de intentar cambiarla.',
+                        ];
+                    }
+                }
+
+                $resolutionChanges = $difference->resolution_changes ?? [];
+                if ($resolutionChanges !== []) {
+                    $death->fill($resolutionChanges)->save();
+                }
+
+                $this->recordResolutionEvent($difference, 'reopened', $request->user(), [
+                    'previous_status' => $difference->status,
+                    'previous_field_decisions' => $decisions,
+                    'previous_resolved_by_user_id' => $difference->resolved_by_user_id,
+                    'previous_resolved_by' => $difference->resolver?->full_name,
+                    'previous_resolved_at' => optional($difference->resolved_at)?->toIso8601String(),
+                ]);
+                $difference->status = 'pending';
+                $difference->field_decisions = null;
+                $difference->resolution_changes = null;
+                $difference->resolved_by_user_id = null;
+                $difference->resolved_at = null;
+                $difference->save();
+
+                return [
+                    'status' => 200,
+                    'message' => 'La diferencia volvió a pendientes. Ya puede elegir una nueva decisión.',
+                    'data' => $this->present($difference->fresh('resolver')),
+                ];
+            });
+
+            return response()->json([
+                'ok' => $result['status'] === 200,
+                'message' => $result['message'],
+                'data' => $result['data'] ?? null,
+            ], $result['status']);
+        } catch (\Throwable $e) {
+            Log::error('Error reopening import difference resolution', [
+                'difference_id' => $differenceId,
+                'error' => $e->getMessage(),
+            ]);
+
+            return response()->json([
+                'ok' => false,
+                'message' => 'No se pudo volver a abrir la decisión. Inténtelo nuevamente.',
+            ], 500);
+        }
+    }
+
+    private function resolvePendingRecord(ImportDifference $difference, string $decision, ?User $user): void
     {
         if ($difference->status !== 'pending') {
             throw new \UnexpectedValueException('Una de las diferencias ya fue atendida. Recargue la revisión.');
@@ -491,9 +613,29 @@ class ImportDifferenceController extends Controller
         $difference->status = $decision === 'apply' ? 'applied' : 'kept';
         $difference->field_decisions = array_fill_keys($changedFields, $decision);
         $difference->resolution_changes = $resolutionChanges;
-        $difference->resolved_by_user_id = $userId;
+        $difference->resolved_by_user_id = $user?->id;
         $difference->resolved_at = now();
+        $this->recordResolutionEvent($difference, 'resolved', $user, [
+            'status' => $difference->status,
+            'field_decisions' => $difference->field_decisions,
+        ]);
         $difference->save();
+    }
+
+    private function recordResolutionEvent(
+        ImportDifference $difference,
+        string $action,
+        ?User $actor,
+        array $details = []
+    ): void {
+        $history = $difference->resolution_history ?? [];
+        $history[] = array_merge([
+            'action' => $action,
+            'at' => now()->toIso8601String(),
+            'actor_user_id' => $actor?->id,
+            'actor_name' => $actor?->full_name,
+        ], $details);
+        $difference->resolution_history = $history;
     }
 
     private function present(ImportDifference $difference): array
@@ -553,12 +695,48 @@ class ImportDifferenceController extends Controller
             'person_name' => $this->personName($previous ?: $proposed),
             'changed_fields' => $presentedFields,
             'field_count' => count($presentedFields),
+            'comparison_summary' => $this->comparisonSummary($presentedFields),
             'field_decisions' => $decisions,
             'resolved_at' => optional($difference->resolved_at)?->toIso8601String(),
             'resolved_by' => $difference->resolver?->full_name,
             'can_undo' => $canUndo,
             'undo_expires_at' => $canUndo ? $undoExpiresAt?->toIso8601String() : null,
+            'can_reopen' => in_array($difference->status, ['applied', 'kept', 'mixed'], true),
         ];
+    }
+
+    private function comparisonSummary(array $presentedFields): string
+    {
+        $fieldCount = count($presentedFields);
+        $fieldSummary = $fieldCount.' '.($fieldCount === 1 ? 'campo' : 'campos');
+        $groups = [];
+
+        foreach ($presentedFields as $field) {
+            $group = $field['decision_group'] ?? $field['field'] ?? null;
+            if (! $group || array_key_exists($group, $groups)) {
+                continue;
+            }
+
+            $groups[$group] = self::DECISION_GROUP_SHORT_LABELS[$group]
+                ?? $field['decision_group_label']
+                ?? $field['label']
+                ?? $group;
+        }
+
+        if ($groups === []) {
+            return $fieldSummary;
+        }
+
+        $labels = array_values($groups);
+        $visibleLabels = array_slice($labels, 0, 2);
+        $remainingGroups = count($labels) - count($visibleLabels);
+        $groupSummary = implode(', ', $visibleLabels);
+
+        if ($remainingGroups > 0) {
+            $groupSummary .= ' +'.$remainingGroups;
+        }
+
+        return $fieldSummary.' · '.$groupSummary;
     }
 
     private function personName(array $values): string
