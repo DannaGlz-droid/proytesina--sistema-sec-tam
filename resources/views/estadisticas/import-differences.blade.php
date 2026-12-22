@@ -1,10 +1,13 @@
 @extends('layouts.principal')
 @section('title', 'Revisión de diferencias')
 @section('content')
+    @php
+        $usePreviousPresentation = request()->query('vista') === 'anterior';
+    @endphp
     @include('components.header-admin')
     @include('components.nav-estadisticas')
 
-    <main class="users-management-page statistics-failed-imports-page statistics-import-differences-page is-compact-review px-4 sm:px-6 lg:px-10 pt-5 lg:pt-7 pb-8 lg:pb-10">
+    <main class="users-management-page statistics-failed-imports-page statistics-import-differences-page is-compact-review {{ $usePreviousPresentation ? 'is-previous-review' : 'is-current-review' }} px-4 sm:px-6 lg:px-10 pt-5 lg:pt-7 pb-8 lg:pb-10">
         <div id="differences-announcer" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
         <x-ui.page-header
@@ -12,7 +15,24 @@
             title="Diferencias de importación"
             description="Compare el registro actual con el archivo importado y elija cuál conservar."
         >
+            <x-slot:subtitle>
+                Compare el registro actual con el archivo
+        <strong class="import-difference-file-name-inline">{{ $importFileName }}</strong>
+                y elija cuál conservar.@if($isPreview ?? false) · Vista previa; los cambios no se guardan.@endif
+            </x-slot:subtitle>
             <x-slot:actions>
+                <div class="import-difference-view-switch" role="group" aria-label="Presentación de las diferencias">
+                    <a
+                        href="{{ route('statistic.import-differences-view', ['importId' => $importId]) }}"
+                        class="ui-button ui-button--secondary {{ $usePreviousPresentation ? '' : 'is-active' }}"
+                        aria-current="{{ $usePreviousPresentation ? 'false' : 'page' }}"
+                    >Vista actual</a>
+                    <a
+                        href="{{ route('statistic.import-differences-view', ['importId' => $importId, 'vista' => 'anterior']) }}"
+                        class="ui-button ui-button--secondary {{ $usePreviousPresentation ? 'is-active' : '' }}"
+                        aria-current="{{ $usePreviousPresentation ? 'page' : 'false' }}"
+                    >Vista anterior</a>
+                </div>
                 <a href="{{ route('statistic.import-history-view') }}" class="users-page-create-btn" data-history-back="true" data-history-back-scope="imports">
                     <i class="fas fa-arrow-left" aria-hidden="true"></i>Volver al historial
                 </a>
@@ -20,60 +40,41 @@
         </x-ui.page-header>
 
         <x-ui.data-table.panel class="users-table-card failed-imports-card import-differences-card" label="Diferencias detectadas en la importación">
-            <x-ui.data-table.toolbar class="failed-imports-controls import-differences-controls">
-                <div class="failed-imports-file-context import-differences-file-context">
-                    <span class="failed-imports-file-icon" aria-hidden="true"><i class="far fa-file-excel"></i></span>
-                    <div>
-                        @php
-                            $fileExtensionPosition = strrpos($importFileName, '.');
-                            $importFileBaseName = $fileExtensionPosition > 0
-                                ? substr($importFileName, 0, $fileExtensionPosition)
-                                : $importFileName;
-                            $importFileExtension = $fileExtensionPosition > 0
-                                ? substr($importFileName, $fileExtensionPosition)
-                                : '';
-                        @endphp
-                        <strong
-                            class="import-differences-file-name"
-                            tabindex="0"
-                            title="{{ $importFileName }}"
-                            aria-label="Nombre completo del archivo: {{ $importFileName }}"
-                        >
-                            <span class="import-differences-file-name-base">{{ $importFileBaseName }}</span>
-                            <span class="import-differences-file-name-extension">{{ $importFileExtension }}</span>
-                        </strong>
-                        @if ($isPreview ?? false)
-                            <small class="import-differences-preview-note"><i class="fas fa-eye" aria-hidden="true"></i> Vista previa · los cambios no se guardan</small>
-                        @endif
-                    </div>
-                </div>
+            <div class="import-differences-panel-navigation">
+                <nav class="import-differences-tabs" aria-label="Estado de las diferencias">
+                    <button type="button" class="import-differences-tab is-active" data-difference-status="pending" aria-pressed="true">
+                        Pendientes <span id="difference-count-pending" hidden></span>
+                    </button>
+                    <button type="button" class="import-differences-tab" data-difference-status="resolved" aria-pressed="false">
+                        Resueltas <span id="difference-count-resolved" hidden></span>
+                    </button>
+                </nav>
 
-                <x-ui.data-table.search
-                    id="search-import-differences"
-                    clear-id="clear-import-differences-search"
-                    placeholder="Buscar por folio o persona..."
-                    label="Buscar diferencias"
-                />
+                <x-ui.data-table.toolbar class="failed-imports-controls import-differences-controls">
+                    <x-ui.data-table.search
+                        id="search-import-differences"
+                        clear-id="clear-import-differences-search"
+                        placeholder="Buscar por folio o persona..."
+                        label="Buscar diferencias"
+                    />
 
-                <x-ui.data-table.page-size
-                    id="per-page-import-differences"
-                    button-id="per-page-import-differences-button"
-                    label-id="per-page-import-differences-label"
-                    menu-id="per-page-import-differences-menu"
-                    :options="[4, 6, 10]"
-                    :selected="6"
-                />
-            </x-ui.data-table.toolbar>
+                    <x-ui.data-table.page-size
+                        id="per-page-import-differences"
+                        button-id="per-page-import-differences-button"
+                        label-id="per-page-import-differences-label"
+                        menu-id="per-page-import-differences-menu"
+                        :options="[4, 6, 10]"
+                        :selected="6"
+                    />
+                </x-ui.data-table.toolbar>
+            </div>
 
-            <nav class="import-differences-tabs" aria-label="Estado de las diferencias">
-                <button type="button" class="import-differences-tab is-active" data-difference-status="pending" aria-pressed="true">
-                    Pendientes <span id="difference-count-pending" hidden></span>
-                </button>
-                <button type="button" class="import-differences-tab" data-difference-status="resolved" aria-pressed="false">
-                    Resueltas <span id="difference-count-resolved" hidden></span>
-                </button>
-                <div id="import-difference-bulk-tab-action" class="import-difference-bulk-tab-action" hidden></div>
-            </nav>
+            <section
+                id="import-difference-bulk-tab-action"
+                class="import-difference-bulk-action-row {{ $usePreviousPresentation ? 'is-legacy-row' : 'is-tab-integrated' }}"
+                aria-label="Acciones para todas las diferencias pendientes"
+                hidden
+            ></section>
 
             <section id="differences-loading" class="import-differences-state" role="status">
                 <div class="import-differences-loading-grid" aria-hidden="true">
@@ -119,7 +120,7 @@
         <script>
             (() => {
                 const importId = @json($importId);
-                const viewVariant = @json('compact-' . (($isPreview ?? false) ? 'preview' : 'live'));
+                const viewVariant = @json(($usePreviousPresentation ? 'previous-' : 'current-') . (($isPreview ?? false) ? 'preview' : 'live'));
                 const storageScope = document.documentElement.dataset.authStorageScope || 'guest';
                 const snapshotKey = `sistema-sec-tam.import-differences-view-snapshot.v1.${storageScope}.${importId}.${viewVariant}`;
                 const snapshotTtl = 30 * 60 * 1000;
@@ -238,6 +239,7 @@
     const importId = @json($importId);
     const expectedDifferenceCount = @json($expectedDifferenceCount);
     const isPreview = @json($isPreview ?? false);
+    const usePreviousPresentation = @json($usePreviousPresentation);
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
     const list = document.getElementById('differences-list');
     const loading = document.getElementById('differences-loading');
@@ -269,15 +271,14 @@
     let searchController = null;
     let activeRequest = null;
     let shouldScrollToReview = false;
-    let undoCountdownTimer = null;
     let visibleRecords = [];
     let selectedDifferenceId = restoredViewState?.selectedDifferenceId || null;
     let pendingDifferenceCount = 0;
     let bulkDefaultDecision = null;
     let bulkDecisionOverrides = new Map();
     let bulkSaving = false;
-    let bulkStickyFrame = null;
     let pageSizeController = null;
+    let undoCountdownTimer = null;
 
     document.querySelectorAll('[data-difference-status]').forEach(tab => {
         const active = tab.dataset.differenceStatus === currentStatus;
@@ -309,17 +310,15 @@
         if (typeof window.showToast === 'function') window.showToast(message, type, duration, options);
     };
 
-    const statusLabel = status => ({
-        applied: 'Se usó el archivo importado',
-        kept: 'Se conservó el registro actual',
-        mixed: 'Se combinaron valores',
-    }[status] || 'Resuelta');
+    const optimizedStatusLabel = status => {
+        if (!usePreviousPresentation) return 'Resuelta';
 
-    const optimizedStatusLabel = status => ({
-        applied: 'Se usó el archivo importado',
-        kept: 'Se conservó el registro actual',
-        mixed: 'Valores combinados',
-    }[status] || 'Resuelta');
+        return ({
+            applied: 'Se usó el archivo importado',
+            kept: 'Se conservó el registro actual',
+            mixed: 'Valores combinados',
+        }[status] || 'Resuelta');
+    };
 
     const preparedDecisionFor = differenceId =>
         bulkDecisionOverrides.get(String(differenceId)) || bulkDefaultDecision || null;
@@ -359,9 +358,10 @@
 
     const comparisonFields = item => {
         const sourceFields = [...(item.changed_fields || [])];
+        if (!usePreviousPresentation) return sourceFields;
+
         const codeIndex = sourceFields.findIndex(field => field.field === 'cie_cause_code');
         const descriptionIndex = sourceFields.findIndex(field => field.field === 'cie_cause_description');
-
         if (codeIndex < 0 || descriptionIndex < 0) return sourceFields;
 
         const code = sourceFields[codeIndex];
@@ -374,7 +374,6 @@
             decision: code.decision || description.decision,
         };
         const insertAt = Math.min(codeIndex, descriptionIndex);
-
         const remainingFields = sourceFields
             .filter((_, index) => index !== codeIndex && index !== descriptionIndex);
         remainingFields.splice(insertAt, 0, combined);
@@ -382,16 +381,9 @@
         return remainingFields;
     };
 
-    const syncBulkStickyState = () => {
-        if (!differencesTabs || bulkStickyFrame !== null) return;
-
-        bulkStickyFrame = requestAnimationFrame(() => {
-            bulkStickyFrame = null;
-            const prepared = differencesTabs.classList.contains('is-bulk-prepared');
-            const stuck = prepared && differencesTabs.getBoundingClientRect().top <= 0;
-            differencesTabs.classList.toggle('is-stuck', stuck);
-        });
-    };
+    const clarifyComparisonSummary = summary => String(summary || '')
+        .replace(/^1 campo(?= ·|$)/, '1 campo distinto')
+        .replace(/^(\d+) campos(?= ·|$)/, '$1 campos distintos');
 
     const resolvedDate = value => {
         if (!value) return '';
@@ -418,7 +410,12 @@
             </button>`;
     }
 
-    function resolutionAction(item, canUndo) {
+    function resolutionAction(item) {
+        const canUndo = usePreviousPresentation
+            && item.can_undo
+            && item.undo_expires_at
+            && new Date(item.undo_expires_at).getTime() > Date.now();
+
         if (canUndo) {
             return `
                 <button type="button" class="ui-button ui-button--secondary import-difference-undo-button" data-undo-difference="${item.id}" data-undo-expires-at="${escapeHtml(item.undo_expires_at)}">
@@ -431,6 +428,8 @@
     }
 
     function updateUndoCountdowns() {
+        if (!usePreviousPresentation) return;
+
         const buttons = [...list.querySelectorAll('[data-undo-difference]')];
         let hasActiveCountdown = false;
 
@@ -459,6 +458,8 @@
     function startUndoCountdowns() {
         if (undoCountdownTimer) clearInterval(undoCountdownTimer);
         undoCountdownTimer = null;
+        if (!usePreviousPresentation) return;
+
         updateUndoCountdowns();
         if (list.querySelector('[data-undo-difference]')) {
             undoCountdownTimer = setInterval(updateUndoCountdowns, 1000);
@@ -472,8 +473,7 @@
         const disabledTitle = 'Se est&aacute;n confirmando las decisiones';
         const disabled = interactionDisabled ? `disabled title="${disabledTitle}"` : '';
         const meta = [item.resolved_by || '', resolvedDate(item.resolved_at)].filter(Boolean).join(' · ');
-        const canUndo = isResolved && item.can_undo && item.undo_expires_at && new Date(item.undo_expires_at).getTime() > Date.now();
-        const fields = comparisonFields(item).map(field => {
+        const fields = comparisonFields(item).map((field, fieldIndex) => {
             const decision = field.decision || (item.status === 'applied' ? 'apply' : (item.status === 'kept' ? 'keep' : ''));
             const currentSelected = isResolved && decision === 'keep';
             const importedSelected = isResolved && decision === 'apply';
@@ -481,9 +481,6 @@
             const importedPrepared = preparedDecision === 'apply';
             const currentMuted = importedSelected || importedPrepared;
             const importedMuted = currentSelected || currentPrepared;
-            const selectedIcon = '<i class="fas fa-circle-check import-difference-selected-indicator" aria-hidden="true"></i>';
-            const preparedIcon = '<i class="far fa-circle-check import-difference-prepared-indicator" aria-hidden="true"></i>';
-
             return `
                 <div class="import-difference-field-row">
                     <div class="import-difference-field-label">${escapeHtml(field.label)}</div>
@@ -494,7 +491,7 @@
                                 <strong>${escapeHtml(field.previous)}</strong>
                                 ${field.previous_secondary ? `<small>${escapeHtml(field.previous_secondary)}</small>` : ''}
                             </div>
-                            ${currentSelected ? selectedIcon : (currentPrepared ? preparedIcon : '')}
+                            ${(usePreviousPresentation && (currentSelected || currentPrepared)) || (!usePreviousPresentation && !isResolved && currentPrepared && fieldIndex === 0) ? '<i class="far fa-circle-check import-difference-selected-indicator" aria-hidden="true"></i>' : ''}
                         </div>
                     </div>
                     <span class="import-difference-row-arrow" aria-hidden="true">&rarr;</span>
@@ -505,7 +502,7 @@
                                 <strong>${escapeHtml(field.proposed)}</strong>
                                 ${field.proposed_secondary ? `<small>${escapeHtml(field.proposed_secondary)}</small>` : ''}
                             </div>
-                            ${importedSelected ? selectedIcon : (importedPrepared ? preparedIcon : '')}
+                            ${(usePreviousPresentation && (importedSelected || importedPrepared)) || (!usePreviousPresentation && !isResolved && importedPrepared && fieldIndex === 0) ? '<i class="far fa-circle-check import-difference-selected-indicator" aria-hidden="true"></i>' : ''}
                         </div>
                     </div>
                 </div>`;
@@ -530,7 +527,7 @@
                         </span>
                         ${meta ? `<span class="import-difference-resolution-meta">${escapeHtml(meta)}</span>` : ''}
                     </div>
-                    ${resolutionAction(item, canUndo)}
+                    ${resolutionAction(item)}
                 </footer>` : `
                 <footer class="import-difference-compact-actions">
                     <span aria-hidden="true"></span>
@@ -554,73 +551,100 @@
             && visibleRecords.length > 0;
 
         const prepared = Boolean(visible && bulkDefaultDecision);
-        differencesTabs?.classList.toggle('is-bulk-prepared', prepared);
-        if (!prepared) differencesTabs?.classList.remove('is-stuck');
-        syncBulkStickyState();
         bulkTabAction.hidden = !visible;
         if (!visible) {
             bulkTabAction.innerHTML = '';
             return;
         }
 
-        if (!bulkDefaultDecision) {
-            bulkTabAction.innerHTML = `
-                <span class="import-difference-bulk-scope">Todas las pendientes:</span>
-                <button
-                    type="button"
-                    class="ui-button ui-button--secondary import-difference-bulk-choice"
-                    data-start-bulk-decisions="keep"
-                    aria-label="Conservar el registro actual en las ${pendingDifferenceCount} diferencias pendientes de la importación; podrá cambiar excepciones antes de confirmar"
-                    title="${isPreview ? 'Simulaci&oacute;n local: no se guardar&aacute;n cambios' : 'Podrá cambiar las excepciones antes de confirmar'}"
-                >
-                    <i class="far fa-rectangle-list" aria-hidden="true"></i>
-                    <span class="import-difference-bulk-label-wide">Conservar actual</span>
-                    <span class="import-difference-bulk-label-short">Actual</span>
-                    <span class="import-difference-bulk-count" aria-hidden="true">${pendingDifferenceCount}</span>
-                </button>
-                <button
-                    type="button"
-                    class="ui-button ui-button--secondary import-difference-bulk-choice"
-                    data-start-bulk-decisions="apply"
-                    aria-label="Usar el archivo importado en las ${pendingDifferenceCount} diferencias pendientes de la importación; podrá cambiar excepciones antes de confirmar"
-                    title="${isPreview ? 'Simulaci&oacute;n local: no se guardar&aacute;n cambios' : 'Podrá cambiar las excepciones antes de confirmar'}"
-                >
-                    <i class="far fa-file-lines" aria-hidden="true"></i>
-                    <span class="import-difference-bulk-label-wide">Usar archivo</span>
-                    <span class="import-difference-bulk-label-short">Archivo</span>
-                    <span class="import-difference-bulk-count" aria-hidden="true">${pendingDifferenceCount}</span>
-                </button>`;
-            return;
-        }
+        const counts = prepared ? bulkDecisionCounts() : null;
+        const preparedSummary = !prepared
+            ? ''
+            : counts.applied === pendingDifferenceCount
+                ? 'todas con archivo importado'
+                : counts.kept === pendingDifferenceCount
+                    ? 'todas conservando el registro actual'
+                    : `${counts.applied} con archivo &middot; ${counts.kept} con registro actual`;
+        const hasMixedBulkDecisions = prepared && counts.applied > 0 && counts.kept > 0;
+        const mixedDecisionSummary = !hasMixedBulkDecisions
+            ? ''
+            : bulkDefaultDecision === 'apply'
+                ? `${counts.applied} con archivo <span aria-hidden="true">&middot;</span> ${counts.kept} con registro actual`
+                : `${counts.kept} con registro actual <span aria-hidden="true">&middot;</span> ${counts.applied} con archivo`;
 
-        const counts = bulkDecisionCounts();
-        bulkTabAction.innerHTML = `
-            <span class="import-difference-bulk-summary" role="status">
-                <strong>${pendingDifferenceCount} preparadas</strong>
-                <span>${counts.applied} archivo · ${counts.kept} actual</span>
-            </span>
+        const bulkContext = usePreviousPresentation
+            ? `<strong>Acci&oacute;n masiva</strong><span aria-hidden="true">&middot;</span><span>${pendingDifferenceCount} pendientes</span>`
+            : '';
+
+        const completionMarkup = prepared ? `<div class="import-difference-bulk-completion-zone">
+            ${usePreviousPresentation ? `<span class="import-difference-bulk-summary" role="status">
+                <strong>${pendingDifferenceCount} ${usePreviousPresentation ? 'preparadas' : 'decisiones preparadas'}</strong>
+                <span aria-hidden="true">&middot;</span>
+                <span>${preparedSummary}</span>
+            </span>` : hasMixedBulkDecisions ? `<span class="import-difference-bulk-summary" role="status">
+                <span>${mixedDecisionSummary}</span>
+            </span>` : ''}
             <button
                 type="button"
                 class="ui-button ui-button--secondary import-difference-bulk-cancel"
                 data-cancel-bulk-decisions
-                title="Quitar las decisiones preparadas"
-                aria-label="Quitar las ${pendingDifferenceCount} decisiones preparadas"
+                title="${usePreviousPresentation ? 'Descartar las decisiones preparadas' : 'Quitar las decisiones preparadas'}"
+                aria-label="${usePreviousPresentation ? `Descartar las ${pendingDifferenceCount} decisiones preparadas` : `Restablecer las ${pendingDifferenceCount} diferencias sin guardar cambios`}"
                 ${bulkSaving ? 'disabled' : ''}
             >
                 <i class="fas fa-xmark" aria-hidden="true"></i>
-                <span class="import-difference-bulk-label-wide">Quitar selección</span>
-                <span class="import-difference-bulk-label-short">Quitar</span>
+                <span>${usePreviousPresentation ? 'Descartar' : 'Restablecer'}</span>
             </button>
             <button
                 type="button"
                 class="ui-button ui-button--primary"
                 data-confirm-bulk-decisions
-                title="Archivo: ${counts.applied} · Actual: ${counts.kept}"
+                title="Archivo: ${counts.applied} &middot; Actual: ${counts.kept}"
                 aria-label="Confirmar ${pendingDifferenceCount} decisiones: ${counts.applied} con archivo y ${counts.kept} con el registro actual"
                 ${bulkSaving ? 'disabled' : ''}
             >
-                ${bulkSaving ? '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Guardando&hellip;' : `Confirmar ${pendingDifferenceCount}`}
-            </button>`;
+                ${bulkSaving
+                    ? '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Guardando&hellip;'
+                    : `Confirmar ${pendingDifferenceCount}`}
+            </button>
+        </div>` : '';
+
+        bulkTabAction.innerHTML = `
+            <div class="import-difference-bulk-action-row-inner">
+                <div class="import-difference-bulk-decision-zone">
+                    ${usePreviousPresentation ? `<span class="import-difference-bulk-context">${bulkContext}</span>` : ''}
+                    ${usePreviousPresentation ? '' : '<span class="import-difference-bulk-choice-label">Resolver todas:</span>'}
+                    <div class="import-difference-bulk-choices" role="group" aria-label="Preparar una decisi&oacute;n para las ${pendingDifferenceCount} diferencias pendientes">
+                        <button
+                            type="button"
+                            class="ui-button ui-button--secondary import-difference-bulk-choice ${bulkDefaultDecision === 'keep' ? 'is-prepared' : ''}"
+                            data-start-bulk-decisions="keep"
+                            aria-pressed="${bulkDefaultDecision === 'keep' ? 'true' : 'false'}"
+                            aria-label="Conservar el registro actual en las ${pendingDifferenceCount} diferencias pendientes de la importación; podrá cambiar excepciones antes de confirmar"
+                            title="${isPreview ? 'Simulaci&oacute;n local: no se guardar&aacute;n cambios' : 'Podrá cambiar las excepciones antes de confirmar'}"
+                            ${bulkSaving ? 'disabled' : ''}
+                        >
+                            <i class="far ${bulkDefaultDecision === 'keep' ? 'fa-circle-check' : 'fa-rectangle-list'}" aria-hidden="true"></i>
+                            <span class="import-difference-bulk-label-wide">Conservar actual</span>
+                            <span class="import-difference-bulk-label-short">Actual</span>
+                        </button>
+                        <button
+                            type="button"
+                            class="ui-button ui-button--secondary import-difference-bulk-choice ${bulkDefaultDecision === 'apply' ? 'is-prepared' : ''}"
+                            data-start-bulk-decisions="apply"
+                            aria-pressed="${bulkDefaultDecision === 'apply' ? 'true' : 'false'}"
+                            aria-label="Usar el archivo importado en las ${pendingDifferenceCount} diferencias pendientes de la importación; podrá cambiar excepciones antes de confirmar"
+                            title="${isPreview ? 'Simulaci&oacute;n local: no se guardar&aacute;n cambios' : 'Podrá cambiar las excepciones antes de confirmar'}"
+                            ${bulkSaving ? 'disabled' : ''}
+                        >
+                            <i class="far ${bulkDefaultDecision === 'apply' ? 'fa-circle-check' : 'fa-file-lines'}" aria-hidden="true"></i>
+                            <span class="import-difference-bulk-label-wide">Usar archivo</span>
+                            <span class="import-difference-bulk-label-short">Archivo</span>
+                        </button>
+                    </div>
+                </div>
+                ${completionMarkup || '<div class="import-difference-bulk-completion-zone" aria-hidden="true"></div>'}
+            </div>`;
     }
 
     function renderOptimizedAccordion(records) {
@@ -633,13 +657,18 @@
         const items = records.map(item => {
             const fieldCount = item.field_count ?? item.changed_fields?.length ?? 0;
             const fieldSummary = `${fieldCount} ${fieldCount === 1 ? 'campo' : 'campos'}`;
-            const comparisonSummary = item.comparison_summary || fieldSummary;
+            const comparisonSummary = clarifyComparisonSummary(item.comparison_summary || fieldSummary);
             const preparedDecision = item.status === 'pending' ? preparedDecisionFor(item.id) : null;
+            const isBulkException = Boolean(
+                bulkDefaultDecision
+                && preparedDecision
+                && preparedDecision !== bulkDefaultDecision
+            );
             const active = selected !== null && String(item.id) === String(selected.id);
             const detailId = `optimized-difference-detail-${item.id}`;
 
             return `
-                <article class="import-difference-accordion-record ${active ? 'is-active' : ''} ${item.status !== 'pending' ? 'import-difference-card--resolved' : 'is-pending'} ${preparedDecision ? 'has-prepared-decision' : ''}" data-difference-id="${item.id}">
+                <article class="import-difference-accordion-record ${active ? 'is-active' : ''} ${item.status !== 'pending' ? 'import-difference-card--resolved' : 'is-pending'} ${isBulkException ? 'has-prepared-decision' : ''}" data-difference-id="${item.id}">
                     <button
                         type="button"
                         class="import-difference-accordion-trigger"
@@ -657,7 +686,7 @@
                         <span class="import-difference-accordion-summary">
                             <span class="import-difference-accordion-summary-line">${escapeHtml(comparisonSummary)}</span>
                             ${item.status !== 'pending' ? `<small><i class="fas fa-circle-check" aria-hidden="true"></i>${escapeHtml(optimizedStatusLabel(item.status))}</small>` : ''}
-                            ${preparedDecision ? `<small class="is-prepared"><i class="far fa-circle-check" aria-hidden="true"></i>${preparedDecision === 'apply' ? 'Usar archivo' : 'Conservar actual'}</small>` : ''}
+                            ${isBulkException ? `<small class="is-prepared">Excepci&oacute;n: ${preparedDecision === 'apply' ? 'Usar archivo' : 'Conservar actual'}</small>` : ''}
                         </span>
                         <i class="fas fa-chevron-down import-difference-accordion-chevron" aria-hidden="true"></i>
                     </button>
@@ -675,8 +704,10 @@
         return `<div class="import-difference-accordion" aria-label="${currentStatus === 'pending' ? 'Registros pendientes' : 'Registros resueltos'}">${items}</div>`;
     }
 
+    const renderDifferenceRecords = records => renderOptimizedAccordion(records);
+
     function rerenderOptimizedList(focusSelector = null) {
-        list.innerHTML = renderOptimizedAccordion(visibleRecords);
+        list.innerHTML = renderDifferenceRecords(visibleRecords);
         renderBulkTabAction();
         startUndoCountdowns();
         if (focusSelector) {
@@ -846,7 +877,7 @@
                 bulkDefaultDecision = null;
                 bulkDecisionOverrides.clear();
             }
-            list.innerHTML = renderOptimizedAccordion(records);
+            list.innerHTML = renderDifferenceRecords(records);
             renderBulkTabAction();
             startUndoCountdowns();
             if (!records.length) renderEmpty(payload.counts);
@@ -1140,7 +1171,7 @@
         resolveDifference(decisionButton.closest('[data-difference-id]'), decisionButton.dataset.differenceDecision);
     });
 
-    bulkTabAction?.addEventListener('click', event => {
+    const handleBulkAction = event => {
         if (event.target.closest('[data-cancel-bulk-decisions]')) {
             bulkDefaultDecision = null;
             bulkDecisionOverrides.clear();
@@ -1159,10 +1190,12 @@
 
         bulkDefaultDecision = startBulk.dataset.startBulkDecisions;
         bulkDecisionOverrides.clear();
-        rerenderOptimizedList('[data-confirm-bulk-decisions]');
+        rerenderOptimizedList(`[data-start-bulk-decisions="${bulkDefaultDecision}"]`);
         const decisionLabel = bulkDefaultDecision === 'apply' ? 'el archivo importado' : 'el registro actual';
         announce(`Se seleccionó ${decisionLabel} para las ${pendingDifferenceCount} diferencias pendientes. Puede cambiar las excepciones antes de confirmar.`);
-    });
+    };
+
+    bulkTabAction?.addEventListener('click', handleBulkAction);
 
     document.querySelectorAll('[data-difference-status]').forEach(button => button.addEventListener('click', () => {
         currentStatus = button.dataset.differenceStatus;
@@ -1220,8 +1253,6 @@
         window.addEventListener('app:data-table-ready', initializePageSize, { once: true });
     }
 
-    window.addEventListener('scroll', syncBulkStickyState, { passive: true });
-    window.addEventListener('resize', syncBulkStickyState);
     load();
 })();
 </script>

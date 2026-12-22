@@ -370,4 +370,32 @@ class DataTableComponentConsistencyTest extends TestCase
         $this->assertStringContainsString('recordsList !== document.getElementById(\'records-list\')', $failedImports);
         $this->assertStringNotContainsString("failedSearchInput?.addEventListener('keydown'", $failedImports);
     }
+
+    public function test_import_differences_keeps_the_shared_page_size_active_state_when_nested_with_tabs(): void
+    {
+        $css = file_get_contents(resource_path('css/pages/statistics-imports.css'));
+
+        $this->assertMatchesRegularExpression(
+            '/\.import-differences-controls\s+\.users-page-size-option\.is-active\s*\{[^}]*background:\s*var\(--users-accent-soft,[^}]*color:\s*var\(--users-accent,/s',
+            $css
+        );
+        $this->assertMatchesRegularExpression(
+            '/\.import-differences-controls\s+\.users-page-size-option\.is-active::after\s*\{[^}]*content:\s*none;[^}]*display:\s*none;/s',
+            $css
+        );
+    }
+
+    public function test_import_difference_tabs_fill_the_navigation_row_and_anchor_the_active_indicator(): void
+    {
+        $css = file_get_contents(resource_path('css/pages/statistics-imports.css'));
+
+        $this->assertMatchesRegularExpression(
+            '/\.import-differences-panel-navigation\s*>\s*nav\.import-differences-tabs\s*\{[^}]*height:\s*auto\s*!important;[^}]*align-self:\s*stretch;[^}]*align-items:\s*stretch\s*!important;/s',
+            $css
+        );
+        $this->assertMatchesRegularExpression(
+            '/\.import-differences-panel-navigation\s+\.import-differences-tab\s*\{[^}]*height:\s*auto\s*!important;[^}]*align-self:\s*stretch;/s',
+            $css
+        );
+    }
 }

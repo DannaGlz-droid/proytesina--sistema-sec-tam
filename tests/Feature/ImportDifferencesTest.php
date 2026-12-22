@@ -133,6 +133,7 @@ it('lists pending differences as a readable current-versus-proposed comparison',
     ]);
     expect($fields['cie_cause_code']['previous'])->toBe('X478');
     expect($fields['cie_cause_code']['proposed'])->toBe('X080');
+    expect($fields['cie_cause_description']['label'])->toBe('Descripción CIE');
 });
 
 it('searches person names without depending on capitalization', function (): void {
@@ -184,18 +185,57 @@ it('keeps closed-card summaries compact across varied field groups', function ()
         ->assertJsonPath('data.data.0.comparison_summary', '12 campos · Identidad, Edad +6');
 });
 
-it('offers one record-level comparison without alternate review modes', function (): void {
+it('offers current and previous presentations without duplicating the review flow', function (): void {
     $scenario = importDifferenceScenario();
 
     $this->actingAs($scenario['administrator'])
         ->get(route('statistic.import-differences-view', ['importId' => $scenario['importId']]))
         ->assertOk()
         ->assertSee('is-compact-review', false)
+        ->assertSee('is-current-review', false)
         ->assertSee('Pendientes')
         ->assertSee('Resueltas')
-        ->assertSee('Todas las pendientes:')
+        ->assertSee('Vista actual')
+        ->assertSee('Vista anterior')
+        ->assertSee('Compare el registro actual con el archivo', false)
+        ->assertSee('import-difference-file-name-inline', false)
+        ->assertDontSee('app-page-header-meta', false)
+        ->assertDontSee('import-difference-file-meta', false)
+        ->assertSee('import-differences-panel-navigation', false)
+        ->assertSee('const usePreviousPresentation = false;', false)
+        ->assertSee('is-tab-integrated', false)
+        ->assertDontSee('is-legacy-row', false)
+        ->assertSee('diferencias pendientes', false)
+        ->assertSee('Resolver todas:', false)
+        ->assertSee('Registro actual', false)
+        ->assertSee('Archivo importado', false)
+        ->assertSee('Acci&oacute;n masiva', false)
+        ->assertSee('${pendingDifferenceCount} pendientes', false)
         ->assertSee('Conservar actual')
         ->assertSee('Usar archivo')
+        ->assertSee('decisiones preparadas', false)
+        ->assertSee('todas con archivo importado')
+        ->assertSee('todas conservando el registro actual')
+        ->assertSee('Descartar')
+        ->assertSee('Confirmar ${pendingDifferenceCount}', false)
+        ->assertSee('import-difference-bulk-decision-zone', false)
+        ->assertSee('import-difference-bulk-completion-zone', false)
+        ->assertSee('hasMixedBulkDecisions', false)
+        ->assertSee('mixedDecisionSummary', false)
+        ->assertSee("bulkDefaultDecision === 'apply'", false)
+        ->assertSee('${counts.kept} con registro actual', false)
+        ->assertSee('${counts.applied} con archivo', false)
+        ->assertSee('Restablecer', false)
+        ->assertDontSee('import-difference-bulk-count', false)
+        ->assertDontSee('id="import-difference-bulk-confirmation-host"', false)
+        ->assertDontSee('bulkConfirmationHost', false)
+        ->assertDontSee('import-difference-bulk-divider', false)
+        ->assertSee('comparisonFields(item).map((field, fieldIndex)', false)
+        ->assertSee("!usePreviousPresentation && !isResolved && currentPrepared && fieldIndex === 0", false)
+        ->assertSee("bulkDefaultDecision === 'keep' ? 'fa-circle-check'", false)
+        ->assertSee("bulkDefaultDecision === 'apply' ? 'fa-circle-check'", false)
+        ->assertSee('rerenderOptimizedList(`[data-start-bulk-decisions="${bulkDefaultDecision}"]`);', false)
+        ->assertDontSee('id="import-difference-bulk-confirmation"', false)
         ->assertSee('data-start-bulk-decisions="keep"', false)
         ->assertSee('data-start-bulk-decisions="apply"', false)
         ->assertDontSee('Ver diseño actual')
@@ -211,6 +251,12 @@ it('offers one record-level comparison without alternate review modes', function
         ]))
         ->assertOk()
         ->assertSee('is-compact-review', false)
+        ->assertSee('is-previous-review', false)
+        ->assertSee('is-legacy-row', false)
+        ->assertDontSee('is-tab-integrated', false)
+        ->assertSee('const usePreviousPresentation = true;', false)
+        ->assertSee('Código y descripción CIE')
+        ->assertSee('Se usó el archivo importado')
         ->assertDontSee('Ver diseño actual')
         ->assertDontSee('Probar diseño optimizado');
 });

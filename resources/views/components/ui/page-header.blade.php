@@ -20,7 +20,13 @@
         @endif
 
         <h1 class="app-page-title">{{ $title }}</h1>
-        <p class="app-page-subtitle">{{ $description }}</p>
+        <p class="app-page-subtitle">
+            @isset($subtitle)
+                {{ $subtitle }}
+            @else
+                {{ $description }}
+            @endisset
+        </p>
     </div>
 
     @isset($actions)
