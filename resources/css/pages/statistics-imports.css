@@ -6653,7 +6653,11 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
 }
 
 .statistics-import-differences-page.is-compact-review .import-difference-accordion-summary small.is-prepared {
-    color: var(--ui-text-secondary, #526278);
+    color: var(--brand-primary, #611132);
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-accordion-summary small.is-prepared.is-exception {
+    font-weight: 700;
 }
 
 .statistics-import-differences-page.is-compact-review .import-difference-plain-value.is-prepared {
@@ -6880,6 +6884,31 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
     .statistics-import-differences-page.is-compact-review .import-difference-accordion-chevron,
     .statistics-import-differences-page.is-compact-review .import-difference-accordion-detail {
         transition-duration: .01ms !important;
+    }
+}
+
+/* Status tabs reuse the short entrance motion used when a failed-import card
+   changes mode. Existing results stay visible while the next view loads, so a
+   slow response never leaves an empty result panel. */
+@keyframes import-differences-status-enter {
+    from {
+        opacity: .76;
+        transform: translateY(3px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.statistics-import-differences-page .is-status-switching-in {
+    animation: import-differences-status-enter 160ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .statistics-import-differences-page .is-status-switching-in {
+        animation: none !important;
     }
 }
 

@@ -281,6 +281,7 @@
     let bulkSaving = false;
     let pageSizeController = null;
     let undoCountdownTimer = null;
+    let statusViewTransitioning = false;
 
     document.querySelectorAll('[data-difference-status]').forEach(tab => {
         const active = tab.dataset.differenceStatus === currentStatus;
@@ -311,6 +312,41 @@
     const toast = (message, type = 'success', duration = 3500, options = {}) => {
         if (typeof window.showToast === 'function') window.showToast(message, type, duration, options);
     };
+
+    const syncStatusTabs = status => {
+        document.querySelectorAll('[data-difference-status]').forEach(tab => {
+            const active = tab.dataset.differenceStatus === status;
+            tab.classList.toggle('is-active', active);
+            tab.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+    };
+
+    async function switchDifferenceStatus(nextStatus) {
+        if (!['pending', 'resolved'].includes(nextStatus) || nextStatus === currentStatus || statusViewTransitioning) return;
+
+        statusViewTransitioning = true;
+        const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+        currentStatus = nextStatus;
+        currentPage = 1;
+        selectedDifferenceId = null;
+        bulkDefaultDecision = null;
+        bulkDecisionOverrides.clear();
+        bulkSaving = false;
+
+        try {
+            await load({ showLoading: false, preserveContextualAction: true });
+        } finally {
+            syncStatusTabs(nextStatus);
+            if (!reduceMotion) {
+                list.classList.add('is-status-switching-in');
+                window.setTimeout(() => {
+                    list.classList.remove('is-status-switching-in');
+                }, 170);
+            }
+            statusViewTransitioning = false;
+        }
+    }
 
     const optimizedStatusLabel = status => {
         if (!usePreviousPresentation) return 'Resuelta';
@@ -493,7 +529,7 @@
                                 <strong>${escapeHtml(field.previous)}</strong>
                                 ${field.previous_secondary ? `<small>${escapeHtml(field.previous_secondary)}</small>` : ''}
                             </div>
-                            ${(usePreviousPresentation && (currentSelected || currentPrepared)) || (!usePreviousPresentation && !isResolved && currentPrepared && fieldIndex === 0) ? '<i class="far fa-circle-check import-difference-selected-indicator" aria-hidden="true"></i>' : ''}
+                            ${(usePreviousPresentation && (currentSelected || currentPrepared)) || (!usePreviousPresentation && fieldIndex === 0 && (currentSelected || currentPrepared)) ? '<i class="far fa-circle-check import-difference-selected-indicator" aria-hidden="true"></i>' : ''}
                         </div>
                     </div>
                     <span class="import-difference-row-arrow" aria-hidden="true">&rarr;</span>
@@ -504,7 +540,7 @@
                                 <strong>${escapeHtml(field.proposed)}</strong>
                                 ${field.proposed_secondary ? `<small>${escapeHtml(field.proposed_secondary)}</small>` : ''}
                             </div>
-                            ${(usePreviousPresentation && (importedSelected || importedPrepared)) || (!usePreviousPresentation && !isResolved && importedPrepared && fieldIndex === 0) ? '<i class="far fa-circle-check import-difference-selected-indicator" aria-hidden="true"></i>' : ''}
+                            ${(usePreviousPresentation && (importedSelected || importedPrepared)) || (!usePreviousPresentation && fieldIndex === 0 && (importedSelected || importedPrepared)) ? '<i class="far fa-circle-check import-difference-selected-indicator" aria-hidden="true"></i>' : ''}
                         </div>
                     </div>
                 </div>`;
@@ -566,11 +602,17 @@
                             type="button"
                             class="ui-button ui-button--secondary import-difference-bulk-reopen"
                             data-reopen-bulk-differences
-                            aria-label="Devolver las ${resolvedDifferenceCount} diferencias resueltas a pendientes"
+                            aria-label="${resolvedDifferenceCount === 1
+                                ? 'Devolver la diferencia resuelta a pendientes'
+                                : `Devolver las ${resolvedDifferenceCount} diferencias resueltas a pendientes`}"
                             ${bulkSaving ? 'disabled' : ''}
                         >
                             <i class="fas ${bulkSaving ? 'fa-spinner fa-spin' : 'fa-rotate-left'}" aria-hidden="true"></i>
-                            <span>${bulkSaving ? 'Devolviendo&hellip;' : 'Devolver todas a pendientes'}</span>
+                            <span>${bulkSaving
+                                ? 'Devolviendo&hellip;'
+                                : resolvedDifferenceCount === 1
+                                    ? 'Devolver a pendientes'
+                                    : 'Devolver todas a pendientes'}</span>
                         </button>
                     </div>
                 </div>`;
@@ -701,7 +743,11 @@
                         <span class="import-difference-accordion-summary">
                             <span class="import-difference-accordion-summary-line">${escapeHtml(comparisonSummary)}</span>
                             ${item.status !== 'pending' ? `<small><i class="fas fa-circle-check" aria-hidden="true"></i>${escapeHtml(optimizedStatusLabel(item.status))}</small>` : ''}
-                            ${isBulkException ? `<small class="is-prepared">Excepci&oacute;n: ${preparedDecision === 'apply' ? 'Usar archivo' : 'Conservar actual'}</small>` : ''}
+                            ${preparedDecision ? `
+                                <small class="is-prepared import-difference-accordion-decision ${isBulkException ? 'is-exception' : ''}">
+                                    <i class="far fa-circle-check" aria-hidden="true"></i>
+                                    <span>${isBulkException ? 'Excepci&oacute;n &middot; ' : ''}${preparedDecision === 'apply' ? 'Usar archivo' : 'Conservar actual'}</span>
+                                </small>` : ''}
                         </span>
                         <i class="fas fa-chevron-down import-difference-accordion-chevron" aria-hidden="true"></i>
                     </button>
@@ -856,7 +902,7 @@
         });
     };
 
-    async function load({ showLoading = true } = {}) {
+    async function load({ showLoading = true, preserveContextualAction = false } = {}) {
         activeRequest?.abort();
         const request = new AbortController();
         let settled = false;
@@ -867,7 +913,7 @@
             loading.classList.remove('hidden');
             list.classList.add('hidden');
         }
-        if (bulkTabAction) bulkTabAction.hidden = true;
+        if (bulkTabAction && !preserveContextualAction) bulkTabAction.hidden = true;
         const params = new URLSearchParams({
             page: currentPage,
             per_page: perPageSelect?.value || 4,
@@ -1032,11 +1078,15 @@
         const count = resolvedDifferenceCount;
         const confirmed = typeof window.confirmDialog === 'function'
             ? await window.confirmDialog({
-                title: 'Devolver decisiones a pendientes',
+                title: count === 1
+                    ? 'Devolver diferencia a pendientes'
+                    : 'Devolver decisiones a pendientes',
                 question: count === 1
                     ? '¿Desea devolver esta diferencia a pendientes?'
                     : `¿Desea devolver las ${count} diferencias resueltas a pendientes?`,
-                description: 'Se restaurarán los valores anteriores de toda la importación y podrá decidir nuevamente. Si algún registro cambió después, no se modificará ninguno.',
+                description: count === 1
+                    ? 'Se restaurarán los valores anteriores de esta diferencia y podrá decidir nuevamente. Si el registro cambió después, no se realizará la devolución.'
+                    : `Se restaurarán los valores anteriores de estas ${count} diferencias y podrá decidir nuevamente. Si alguno de los registros involucrados cambió después, no se realizará la devolución.`,
                 confirmText: count === 1 ? 'Devolver a pendientes' : `Devolver las ${count}`,
                 cancelText: 'Cancelar',
                 variant: 'warning',
@@ -1185,15 +1235,7 @@
 
         const showResolved = event.target.closest('[data-show-resolved-differences]');
         if (showResolved) {
-            currentStatus = 'resolved';
-            currentPage = 1;
-            selectedDifferenceId = null;
-            document.querySelectorAll('[data-difference-status]').forEach(tab => {
-                const active = tab.dataset.differenceStatus === 'resolved';
-                tab.classList.toggle('is-active', active);
-                tab.setAttribute('aria-pressed', active ? 'true' : 'false');
-            });
-            load({ showLoading: false });
+            switchDifferenceStatus('resolved');
             return;
         }
 
@@ -1277,18 +1319,7 @@
     bulkTabAction?.addEventListener('click', handleBulkAction);
 
     document.querySelectorAll('[data-difference-status]').forEach(button => button.addEventListener('click', () => {
-        currentStatus = button.dataset.differenceStatus;
-        currentPage = 1;
-        selectedDifferenceId = null;
-        bulkDefaultDecision = null;
-        bulkDecisionOverrides.clear();
-        bulkSaving = false;
-        document.querySelectorAll('[data-difference-status]').forEach(tab => {
-            const active = tab === button;
-            tab.classList.toggle('is-active', active);
-            tab.setAttribute('aria-pressed', active ? 'true' : 'false');
-        });
-        load({ showLoading: false });
+        switchDifferenceStatus(button.dataset.differenceStatus);
     }));
 
     perPageSelect?.addEventListener('change', () => { currentPage = 1; load(); });
