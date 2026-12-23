@@ -457,6 +457,55 @@ class ImportDifferenceController extends Controller
         }
     }
 
+    public function reopenBatch(Request $request, int $importId)
+    {
+        try {
+            $result = DB::transaction(function () use ($importId, $request) {
+                $differences = ImportDifference::query()
+                    ->with('resolver:id,name,first_last_name,second_last_name')
+                    ->where('import_id', $importId)
+                    ->whereIn('status', ['applied', 'kept', 'mixed'])
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get();
+
+                if ($differences->isEmpty()) {
+                    throw new \UnexpectedValueException('Ya no hay diferencias resueltas para devolver a pendientes.');
+                }
+
+                foreach ($differences as $difference) {
+                    $reopened = $this->reopenResolvedRecordForBatch($difference, $request->user());
+                    if ($reopened['status'] !== 200) {
+                        throw new \UnexpectedValueException($reopened['message']);
+                    }
+                }
+
+                return ['total' => $differences->count()];
+            });
+
+            return response()->json([
+                'ok' => true,
+                'message' => "Se devolvieron {$result['total']} diferencias a pendientes.",
+                'data' => $result,
+            ]);
+        } catch (\UnexpectedValueException $e) {
+            return response()->json([
+                'ok' => false,
+                'message' => $e->getMessage(),
+            ], 409);
+        } catch (\Throwable $e) {
+            Log::error('Error reopening import differences in batch', [
+                'import_id' => $importId,
+                'error' => $e->getMessage(),
+            ]);
+
+            return response()->json([
+                'ok' => false,
+                'message' => 'No se pudieron devolver las diferencias a pendientes. No se aplicó ningún cambio.',
+            ], 500);
+        }
+    }
+
     public function reopen(Request $request, int $differenceId)
     {
         try {
@@ -552,6 +601,74 @@ class ImportDifferenceController extends Controller
                 'message' => 'No se pudo volver a abrir la decisión. Inténtelo nuevamente.',
             ], 500);
         }
+    }
+
+    private function reopenResolvedRecordForBatch(ImportDifference $difference, ?User $user): array
+    {
+        if (! in_array($difference->status, ['applied', 'kept', 'mixed'], true)) {
+            return ['status' => 409, 'message' => 'Una de las diferencias ya no está resuelta. Recargue la revisión.'];
+        }
+
+        if (
+            in_array($difference->status, ['applied', 'mixed'], true)
+            && $difference->getRawOriginal('resolution_changes') === null
+        ) {
+            return ['status' => 409, 'message' => 'Una decisión no tiene información suficiente para cambiarse.'];
+        }
+
+        $death = Death::query()->lockForUpdate()->find($difference->death_id);
+        if (! $death) {
+            return ['status' => 409, 'message' => 'Uno de los registros originales ya no está disponible.'];
+        }
+
+        $changedFields = array_values(array_intersect(
+            $difference->changed_fields ?? [],
+            self::EDITABLE_FIELDS
+        ));
+        $decisions = $difference->field_decisions ?? [];
+        if ($decisions === [] && in_array($difference->status, ['applied', 'kept'], true)) {
+            $legacyDecision = $difference->status === 'applied' ? 'apply' : 'keep';
+            $decisions = array_fill_keys($changedFields, $legacyDecision);
+        }
+
+        foreach ($changedFields as $field) {
+            $decision = $decisions[$field] ?? null;
+            if (! in_array($decision, ['apply', 'keep'], true)) {
+                return ['status' => 409, 'message' => 'Una decisión guardada está incompleta y no puede cambiarse de forma segura.'];
+            }
+
+            $expectedValue = $decision === 'apply'
+                ? ($difference->proposed_values[$field] ?? null)
+                : ($difference->previous_values[$field] ?? null);
+
+            if (! $this->valuesMatch($field, $death->{$field}, $expectedValue)) {
+                return [
+                    'status' => 409,
+                    'message' => 'Un registro cambió después de la decisión. No se devolvió ninguna diferencia a pendientes.',
+                ];
+            }
+        }
+
+        $resolutionChanges = $difference->resolution_changes ?? [];
+        if ($resolutionChanges !== []) {
+            $death->fill($resolutionChanges)->save();
+        }
+
+        $this->recordResolutionEvent($difference, 'reopened', $user, [
+            'previous_status' => $difference->status,
+            'previous_field_decisions' => $decisions,
+            'previous_resolved_by_user_id' => $difference->resolved_by_user_id,
+            'previous_resolved_by' => $difference->resolver?->full_name,
+            'previous_resolved_at' => optional($difference->resolved_at)?->toIso8601String(),
+        ]);
+        $difference->status = 'pending';
+        $difference->field_decisions = null;
+        $difference->resolution_changes = null;
+        $difference->resolved_by_user_id = null;
+        $difference->resolved_at = null;
+        $difference->save();
+
+        return ['status' => 200, 'message' => 'La diferencia volvió a pendientes.'];
     }
 
     private function resolvePendingRecord(ImportDifference $difference, string $decision, ?User $user): void

@@ -1,5 +1,5 @@
 @extends('layouts.principal')
-@section('title', 'Registros Fallidos de Importación')
+@section('title', 'Registros fallidos de la importación')
 @section('content')
 
     @include('components.header-admin')
@@ -7,42 +7,20 @@
 
     <main class="users-management-page statistics-failed-imports-page px-4 sm:px-6 lg:px-10 pt-5 lg:pt-7 pb-8 lg:pb-10">
         <div id="failed-imports-announcer" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
-        <x-ui.page-header class="users-management-header statistics-failed-imports-header" title="Importaciones fallidas" description="Revise, corrija o descarte los registros que no pudieron importarse.">
+        <x-ui.page-header class="users-management-header statistics-failed-imports-header" title="Registros fallidos de la importación" description="Revise, corrija o descarte los registros que no pudieron importarse.">
+            <x-slot:subtitle>
+                Revise, corrija o descarte los registros del archivo <strong class="failed-imports-file-name-inline">{{ $importFileName }}</strong> que no pudieron importarse.
+            </x-slot:subtitle>
             <x-slot:actions><a href="{{ route('statistic.import-history-view') }}" class="users-page-create-btn" data-history-back="true" data-history-back-scope="imports"><i class="fas fa-arrow-left" aria-hidden="true"></i>Volver al historial</a></x-slot:actions>
         </x-ui.page-header>
 
         <x-ui.data-table.panel class="users-table-card failed-imports-card" label="Registros fallidos de la importación">
             <x-ui.data-table.toolbar class="failed-imports-controls">
-                <div class="failed-imports-file-context">
-                    <span class="failed-imports-file-icon" aria-hidden="true"><i class="far fa-file-excel"></i></span>
-                    <div>
-                        @php
-                            $fileExtensionPosition = strrpos($importFileName, '.');
-                            $importFileBaseName = $fileExtensionPosition > 0
-                                ? substr($importFileName, 0, $fileExtensionPosition)
-                                : $importFileName;
-                            $importFileExtension = $fileExtensionPosition > 0
-                                ? substr($importFileName, $fileExtensionPosition)
-                                : '';
-                        @endphp
-                        <strong
-                            class="failed-imports-file-name"
-                            tabindex="0"
-                            title="{{ $importFileName }}"
-                            aria-label="Nombre completo del archivo: {{ $importFileName }}"
-                        >
-                            <span class="failed-imports-file-name-base">{{ $importFileBaseName }}</span>
-                            <span class="failed-imports-file-name-extension">{{ $importFileExtension }}</span>
-                        </strong>
-                        <small id="failed-imports-pending-count" aria-live="polite">Consultando registros pendientes…</small>
-                    </div>
-                </div>
-
                 <x-ui.data-table.search
                     id="search-failed-imports"
                     clear-id="clear-failed-imports-search"
-                    placeholder="Buscar registros fallidos..."
-                    label="Buscar registros fallidos"
+                    placeholder="Buscar por folio, nombre o error…"
+                    label="Buscar por folio, nombre o error"
                 />
 
                 <x-ui.data-table.page-size
@@ -2241,13 +2219,6 @@ document.addEventListener('DOMContentLoaded', function() {
         const to = Number(data.to) || 0;
         const total = Number(data.total) || 0;
         const totalPending = Number(data.total_pending ?? data.total) || 0;
-        const pendingSummary = document.getElementById('failed-imports-pending-count');
-
-        if (pendingSummary && data.total_pending !== undefined) {
-            pendingSummary.textContent = totalPending === 1
-                ? '1 registro pendiente de revisión'
-                : `${totalPending} registros pendientes de revisión`;
-        }
 
         if (!footerInfo) return;
         const unfilteredTotal = total !== totalPending

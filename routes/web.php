@@ -123,6 +123,8 @@ Route::middleware('auth')->group(function () {
             ->name('statistic.resolve-import-difference');
         Route::post('api/estadisticas/importaciones/{importId}/diferencias/resolver-lote', [App\Http\Controllers\ImportDifferenceController::class, 'resolveBatch'])
             ->name('statistic.resolve-import-differences-batch');
+        Route::post('api/estadisticas/importaciones/{importId}/diferencias/reabrir-lote', [App\Http\Controllers\ImportDifferenceController::class, 'reopenBatch'])
+            ->name('statistic.reopen-import-differences-batch');
         Route::post('api/estadisticas/diferencias/{differenceId}/deshacer', [App\Http\Controllers\ImportDifferenceController::class, 'undo'])
             ->name('statistic.undo-import-difference');
         Route::post('api/estadisticas/diferencias/{differenceId}/reabrir', [App\Http\Controllers\ImportDifferenceController::class, 'reopen'])

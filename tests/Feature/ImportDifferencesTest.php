@@ -207,21 +207,25 @@ it('offers current and previous presentations without duplicating the review flo
         ->assertDontSee('is-legacy-row', false)
         ->assertSee('diferencias pendientes', false)
         ->assertSee('Resolver todas:', false)
+        ->assertSee('Devolver todas a pendientes', false)
+        ->assertSee('Reabrir revisi&oacute;n:', false)
+        ->assertSee('data-reopen-bulk-differences', false)
+        ->assertDontSee('id="import-difference-bulk-trigger"', false)
+        ->assertDontSee('id="import-difference-actions-menu"', false)
+        ->assertDontSee('<span>Acciones</span>', false)
         ->assertSee('Registro actual', false)
         ->assertSee('Archivo importado', false)
-        ->assertSee('Acci&oacute;n masiva', false)
-        ->assertSee('${pendingDifferenceCount} pendientes', false)
         ->assertSee('Conservar actual')
         ->assertSee('Usar archivo')
-        ->assertSee('decisiones preparadas', false)
+        ->assertSee('${pendingDifferenceCount} decisiones', false)
         ->assertSee('todas con archivo importado')
         ->assertSee('todas conservando el registro actual')
         ->assertSee('Descartar')
-        ->assertSee('Confirmar ${pendingDifferenceCount}', false)
+        ->assertSee(": 'Confirmar'", false)
         ->assertSee('import-difference-bulk-decision-zone', false)
         ->assertSee('import-difference-bulk-completion-zone', false)
-        ->assertSee('hasMixedBulkDecisions', false)
-        ->assertSee('mixedDecisionSummary', false)
+        ->assertDontSee('hasMixedBulkDecisions', false)
+        ->assertDontSee('mixedDecisionSummary', false)
         ->assertSee("bulkDefaultDecision === 'apply'", false)
         ->assertSee('${counts.kept} con registro actual', false)
         ->assertSee('${counts.applied} con archivo', false)
@@ -475,6 +479,53 @@ it('rolls back every batch decision when one record changed after import', funct
     expect($scenario['death']->fresh()->death_cause_id)->toBe($scenario['previousCause']->id)
         ->and($scenario['difference']->fresh()->status)->toBe('pending')
         ->and($conflict['difference']->fresh()->status)->toBe('pending');
+});
+
+it('returns every resolved difference in an import to pending', function (): void {
+    $scenario = importDifferenceScenario();
+    $second = addImportDifferenceRecord($scenario, '240395891');
+
+    $this->actingAs($scenario['administrator'])
+        ->postJson(route('statistic.resolve-import-differences-batch', ['importId' => $scenario['importId']]), [
+            'default_decision' => 'apply',
+            'exceptions' => [],
+        ])
+        ->assertOk();
+
+    $this->actingAs($scenario['administrator'])
+        ->postJson(route('statistic.reopen-import-differences-batch', ['importId' => $scenario['importId']]))
+        ->assertOk()
+        ->assertJsonPath('ok', true)
+        ->assertJsonPath('data.total', 2);
+
+    expect($scenario['death']->fresh()->death_cause_id)->toBe($scenario['previousCause']->id)
+        ->and($second['death']->fresh()->death_cause_id)->toBe($scenario['previousCause']->id)
+        ->and($scenario['difference']->fresh()->status)->toBe('pending')
+        ->and($second['difference']->fresh()->status)->toBe('pending');
+});
+
+it('does not return any resolved difference when one record changed afterward', function (): void {
+    $scenario = importDifferenceScenario();
+    $conflict = addImportDifferenceRecord($scenario, '240395895');
+
+    $this->actingAs($scenario['administrator'])
+        ->postJson(route('statistic.resolve-import-differences-batch', ['importId' => $scenario['importId']]), [
+            'default_decision' => 'apply',
+            'exceptions' => [],
+        ])
+        ->assertOk();
+
+    $conflict['death']->update(['cie_cause_code' => 'W999']);
+
+    $this->actingAs($scenario['administrator'])
+        ->postJson(route('statistic.reopen-import-differences-batch', ['importId' => $scenario['importId']]))
+        ->assertConflict()
+        ->assertJsonPath('ok', false);
+
+    expect($scenario['death']->fresh()->death_cause_id)->toBe($scenario['proposedCause']->id)
+        ->and($scenario['difference']->fresh()->status)->toBe('applied')
+        ->and($conflict['death']->fresh()->cie_cause_code)->toBe('W999')
+        ->and($conflict['difference']->fresh()->status)->toBe('applied');
 });
 
 it('can undo an applied record-level decision without overwriting unrelated data', function (): void {

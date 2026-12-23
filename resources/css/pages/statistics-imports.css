@@ -1715,63 +1715,10 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
     margin-top: 0 !important;
 }
 
-.statistics-failed-imports-page .failed-imports-file-context {
-    display: flex;
-    min-width: 0;
-    align-items: center;
-    gap: .65rem;
-}
-
-.statistics-failed-imports-page .failed-imports-file-context > div {
-    display: flex;
-    min-width: 0;
-    flex-direction: column;
-}
-
-.statistics-failed-imports-page .failed-imports-file-context strong {
-    overflow: hidden;
-    color: #101828;
-    font-size: .8125rem;
-    font-weight: 600;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.statistics-failed-imports-page .failed-imports-file-context .failed-imports-file-name {
-    display: flex;
-    min-width: 0;
-    max-width: 100%;
-}
-
-.statistics-failed-imports-page .failed-imports-file-name-base {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.statistics-failed-imports-page .failed-imports-file-name-extension {
-    flex: 0 0 auto;
-    white-space: nowrap;
-}
-
-.statistics-failed-imports-page .failed-imports-file-context small {
-    color: #66758d;
-    font-size: .75rem;
-}
-
-.statistics-failed-imports-page .failed-imports-file-icon {
-    display: inline-flex;
-    flex: 0 0 2rem;
-    align-items: center;
-    justify-content: center;
-    width: 2rem;
-    height: 2rem;
-    border: 0;
-    border-radius: .375rem;
-    background: #f1f5f9;
-    color: #63748d;
-    font-size: .9rem;
+.statistics-failed-imports-page .failed-imports-file-name-inline {
+    color: inherit;
+    font-weight: 700;
+    overflow-wrap: anywhere;
 }
 
 .statistics-failed-imports-page .failed-imports-list {
@@ -1991,33 +1938,6 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
     border-radius: var(--ui-radius-panel, 10px) !important;
     background: var(--ui-surface, #fff);
     box-shadow: 0 12px 28px rgba(49, 46, 42, .06) !important;
-}
-
-.statistics-failed-imports-page .failed-imports-file-context {
-    gap: .75rem;
-}
-
-.statistics-failed-imports-page .failed-imports-file-icon {
-    width: 2rem;
-    height: 2rem;
-    flex-basis: 2rem;
-    border: 0;
-    border-radius: .375rem;
-    background: var(--ui-surface-soft, #f1f5f9);
-    color: var(--ui-text-muted, #64748b);
-    font-size: .9rem;
-}
-
-.statistics-failed-imports-page .failed-imports-file-context strong {
-    color: var(--failed-ink);
-    font-size: .875rem;
-    font-weight: 600;
-}
-
-.statistics-failed-imports-page .failed-imports-file-context small {
-    margin-top: .08rem;
-    color: var(--failed-muted);
-    font-size: .75rem;
 }
 
 .statistics-failed-imports-page .failed-imports-state.hidden,
@@ -3118,25 +3038,14 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
         gap: .65rem !important;
     }
 
-    .statistics-failed-imports-page .failed-imports-card > .failed-imports-controls .failed-imports-file-context {
+    .statistics-failed-imports-page .failed-imports-card > .failed-imports-controls .users-filter-search {
         grid-column: 1 !important;
         grid-row: 1 !important;
         order: 1 !important;
         width: 100% !important;
-        align-items: center;
-        padding: .05rem 0 .15rem;
-    }
-
-    .statistics-failed-imports-page .failed-imports-card > .failed-imports-controls .failed-imports-file-icon {
-        width: 2.25rem;
-        height: 2.25rem;
-        flex-basis: 2.25rem;
-        font-size: 1rem;
-    }
-
-    .statistics-failed-imports-page .failed-imports-card > .failed-imports-controls .failed-imports-file-context strong,
-    .statistics-failed-imports-page .failed-imports-card > .failed-imports-controls .failed-imports-file-context small {
-        line-height: 1.35;
+        min-width: 0 !important;
+        max-width: none !important;
+        margin-left: 0 !important;
     }
 
     .statistics-failed-imports-page .failed-imports-card > .failed-imports-controls .users-filter-page-size {
@@ -3153,16 +3062,6 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
         min-width: 0 !important;
     }
 
-    .statistics-failed-imports-page .failed-imports-card > .failed-imports-controls .users-filter-search {
-        grid-column: 1 / -1 !important;
-        grid-row: 2 !important;
-        order: 3 !important;
-        width: 100% !important;
-        min-width: 0 !important;
-        max-width: none !important;
-        margin-left: 0 !important;
-    }
-
     .statistics-failed-imports-page .action-buttons-view,
     .statistics-failed-imports-page .action-buttons-edit {
         align-items: stretch !important;
@@ -3173,12 +3072,6 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
     .statistics-failed-imports-page .action-buttons-edit .ui-button {
         width: 100% !important;
     }
-}
-
-/* Shared listing chrome: failed-import content remains card-based, while its
-   controls, states and footer follow the same contract as the data tables. */
-.statistics-failed-imports-page .failed-imports-controls .failed-imports-file-context {
-    margin-right: auto;
 }
 
 .statistics-failed-imports-page #empty-state.users-table-state,
@@ -6034,6 +5927,7 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
     display: grid;
     gap: .65rem;
     padding: .7rem 1.25rem 1.1rem;
+    background: #fafafa;
 }
 
 .statistics-import-differences-page.is-compact-review .record-card.import-difference-card {
@@ -6480,7 +6374,7 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
     width: 100%;
     min-width: 0;
     margin: 0;
-    border-bottom: 1px solid var(--ui-border-soft, #e2e8f0);
+    border-bottom: 1px solid #d1d5db;
     background: rgba(255, 255, 255, .97);
     padding: .45rem 1.25rem;
 }
@@ -6608,9 +6502,25 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
 }
 
 .statistics-import-differences-page.is-compact-review .import-difference-bulk-cancel.ui-button--secondary:hover:not(:disabled) {
-    border-color: var(--ui-border, #d7dee8);
-    background: var(--ui-surface, #fff);
+    border-color: transparent;
+    background: transparent;
     color: var(--ui-text, #0f2744);
+    box-shadow: none;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-bulk-cancel.ui-button--secondary:hover:not(:disabled) span,
+.statistics-import-differences-page.is-compact-review .import-difference-bulk-cancel.ui-button--secondary:focus-visible span {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-bulk-cancel.ui-button--secondary:focus-visible {
+    border-color: transparent;
+    background: transparent;
+    color: var(--ui-text, #0f2744);
+    outline: 2px solid #526278;
+    outline-offset: 3px;
+    box-shadow: none;
 }
 
 .statistics-import-differences-page.is-compact-review .import-difference-accordion {
@@ -6755,11 +6665,11 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
 
 .statistics-import-differences-page.is-compact-review .import-difference-plain-value.is-muted {
     background: #f6f8fa;
-    color: #667085;
+    color: #526278;
 }
 
 .statistics-import-differences-page.is-compact-review .import-difference-plain-value.is-muted .import-difference-value-copy {
-    opacity: .7;
+    opacity: .86;
 }
 
 .statistics-import-differences-page.is-compact-review .import-difference-plain-value--current,
@@ -7204,7 +7114,7 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
 .statistics-import-differences-page.is-compact-review.is-current-review
     .import-difference-plain-value.is-muted
     .import-difference-value-copy {
-    opacity: .82;
+    opacity: .9;
 }
 
 .statistics-import-differences-page.is-compact-review.is-current-review
@@ -7388,8 +7298,7 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
         min-height: 0;
         margin: 0;
         border: 0;
-        border-bottom: 1px solid var(--ui-border-soft, #e2e8f0);
-        background: var(--ui-surface-section, #f8fafc);
+        background: var(--ui-surface-soft, #f8fafc);
         padding: .42rem 1.25rem;
     }
 
@@ -7425,7 +7334,7 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
     .import-difference-bulk-action-row.is-tab-integrated {
     position: relative;
     top: auto;
-    background: var(--ui-surface-section, #f8fafc);
+    background: var(--ui-surface-soft, #f8fafc);
 }
 
 .statistics-import-differences-page.is-compact-review.is-current-review
@@ -7468,6 +7377,14 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
         min-width: 0 !important;
         max-width: none !important;
     }
+
+    .statistics-import-differences-page
+        .import-differences-panel-navigation
+        .users-filter-search {
+        grid-column: 1 / -1;
+        grid-row: 1;
+    }
+
 }
 
 @media (max-width: 900px) {

@@ -54,8 +54,8 @@
                     <x-ui.data-table.search
                         id="search-import-differences"
                         clear-id="clear-import-differences-search"
-                        placeholder="Buscar por folio o persona..."
-                        label="Buscar diferencias"
+                        placeholder="Buscar por folio o nombre…"
+                        label="Buscar por folio o nombre"
                     />
 
                     <x-ui.data-table.page-size
@@ -66,13 +66,14 @@
                         :options="[4, 6, 10]"
                         :selected="6"
                     />
+
                 </x-ui.data-table.toolbar>
             </div>
 
             <section
                 id="import-difference-bulk-tab-action"
                 class="import-difference-bulk-action-row {{ $usePreviousPresentation ? 'is-legacy-row' : 'is-tab-integrated' }}"
-                aria-label="Acciones para todas las diferencias pendientes"
+                aria-label="Acciones masivas para las diferencias de la importación"
                 hidden
             ></section>
 
@@ -274,6 +275,7 @@
     let visibleRecords = [];
     let selectedDifferenceId = restoredViewState?.selectedDifferenceId || null;
     let pendingDifferenceCount = 0;
+    let resolvedDifferenceCount = 0;
     let bulkDefaultDecision = null;
     let bulkDecisionOverrides = new Map();
     let bulkSaving = false;
@@ -546,16 +548,36 @@
     function renderBulkTabAction() {
         if (!bulkTabAction) return;
 
-        const visible = currentStatus === 'pending'
-            && pendingDifferenceCount > 0
-            && visibleRecords.length > 0;
+        const currentCount = currentStatus === 'pending' ? pendingDifferenceCount : resolvedDifferenceCount;
+        const visible = currentCount > 0 && visibleRecords.length > 0;
 
-        const prepared = Boolean(visible && bulkDefaultDecision);
         bulkTabAction.hidden = !visible;
         if (!visible) {
             bulkTabAction.innerHTML = '';
             return;
         }
+
+        if (currentStatus === 'resolved') {
+            bulkTabAction.innerHTML = `
+                <div class="import-difference-bulk-action-row-inner">
+                    <div class="import-difference-bulk-decision-zone">
+                        <span class="import-difference-bulk-choice-label">Reabrir revisi&oacute;n:</span>
+                        <button
+                            type="button"
+                            class="ui-button ui-button--secondary import-difference-bulk-reopen"
+                            data-reopen-bulk-differences
+                            aria-label="Devolver las ${resolvedDifferenceCount} diferencias resueltas a pendientes"
+                            ${bulkSaving ? 'disabled' : ''}
+                        >
+                            <i class="fas ${bulkSaving ? 'fa-spinner fa-spin' : 'fa-rotate-left'}" aria-hidden="true"></i>
+                            <span>${bulkSaving ? 'Devolviendo&hellip;' : 'Devolver todas a pendientes'}</span>
+                        </button>
+                    </div>
+                </div>`;
+            return;
+        }
+
+        const prepared = Boolean(bulkDefaultDecision);
 
         const counts = prepared ? bulkDecisionCounts() : null;
         const preparedSummary = !prepared
@@ -565,34 +587,27 @@
                 : counts.kept === pendingDifferenceCount
                     ? 'todas conservando el registro actual'
                     : `${counts.applied} con archivo &middot; ${counts.kept} con registro actual`;
-        const hasMixedBulkDecisions = prepared && counts.applied > 0 && counts.kept > 0;
-        const mixedDecisionSummary = !hasMixedBulkDecisions
-            ? ''
-            : bulkDefaultDecision === 'apply'
-                ? `${counts.applied} con archivo <span aria-hidden="true">&middot;</span> ${counts.kept} con registro actual`
-                : `${counts.kept} con registro actual <span aria-hidden="true">&middot;</span> ${counts.applied} con archivo`;
-
-        const bulkContext = usePreviousPresentation
-            ? `<strong>Acci&oacute;n masiva</strong><span aria-hidden="true">&middot;</span><span>${pendingDifferenceCount} pendientes</span>`
-            : '';
+        const bulkContext = '';
 
         const completionMarkup = prepared ? `<div class="import-difference-bulk-completion-zone">
             ${usePreviousPresentation ? `<span class="import-difference-bulk-summary" role="status">
                 <strong>${pendingDifferenceCount} ${usePreviousPresentation ? 'preparadas' : 'decisiones preparadas'}</strong>
                 <span aria-hidden="true">&middot;</span>
                 <span>${preparedSummary}</span>
-            </span>` : hasMixedBulkDecisions ? `<span class="import-difference-bulk-summary" role="status">
-                <span>${mixedDecisionSummary}</span>
-            </span>` : ''}
+            </span>` : `<span class="import-difference-bulk-summary" role="status">
+                <strong>${pendingDifferenceCount} decisiones</strong>
+                <span aria-hidden="true">&middot;</span>
+                <span>${preparedSummary}</span>
+            </span>`}
             <button
                 type="button"
                 class="ui-button ui-button--secondary import-difference-bulk-cancel"
                 data-cancel-bulk-decisions
-                title="${usePreviousPresentation ? 'Descartar las decisiones preparadas' : 'Quitar las decisiones preparadas'}"
+                title="${usePreviousPresentation ? 'Descartar las decisiones preparadas' : 'Restablecer las decisiones preparadas'}"
                 aria-label="${usePreviousPresentation ? `Descartar las ${pendingDifferenceCount} decisiones preparadas` : `Restablecer las ${pendingDifferenceCount} diferencias sin guardar cambios`}"
                 ${bulkSaving ? 'disabled' : ''}
             >
-                <i class="fas fa-xmark" aria-hidden="true"></i>
+                <i class="fas ${usePreviousPresentation ? 'fa-xmark' : 'fa-rotate-left'}" aria-hidden="true"></i>
                 <span>${usePreviousPresentation ? 'Descartar' : 'Restablecer'}</span>
             </button>
             <button
@@ -605,15 +620,15 @@
             >
                 ${bulkSaving
                     ? '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Guardando&hellip;'
-                    : `Confirmar ${pendingDifferenceCount}`}
+                    : 'Confirmar'}
             </button>
         </div>` : '';
 
         bulkTabAction.innerHTML = `
             <div class="import-difference-bulk-action-row-inner">
                 <div class="import-difference-bulk-decision-zone">
-                    ${usePreviousPresentation ? `<span class="import-difference-bulk-context">${bulkContext}</span>` : ''}
-                    ${usePreviousPresentation ? '' : '<span class="import-difference-bulk-choice-label">Resolver todas:</span>'}
+                    ${bulkContext}
+                    <span class="import-difference-bulk-choice-label">Resolver todas:</span>
                     <div class="import-difference-bulk-choices" role="group" aria-label="Preparar una decisi&oacute;n para las ${pendingDifferenceCount} diferencias pendientes">
                         <button
                             type="button"
@@ -643,7 +658,7 @@
                         </button>
                     </div>
                 </div>
-                ${completionMarkup || '<div class="import-difference-bulk-completion-zone" aria-hidden="true"></div>'}
+                ${completionMarkup}
             </div>`;
     }
 
@@ -873,6 +888,7 @@
             const records = page.data || [];
             visibleRecords = records;
             pendingDifferenceCount = Number(payload.counts.pending || 0);
+            resolvedDifferenceCount = Number(payload.counts.resolved || 0);
             if (pendingDifferenceCount === 0) {
                 bulkDefaultDecision = null;
                 bulkDecisionOverrides.clear();
@@ -1007,6 +1023,63 @@
             if (trigger) trigger.disabled = false;
             toast(error.message, 'error');
             announce(`No se cambió la decisión. ${error.message}`);
+        }
+    }
+
+    async function reopenBulkDifferences(trigger = null) {
+        if (bulkSaving || resolvedDifferenceCount < 1) return;
+
+        const count = resolvedDifferenceCount;
+        const confirmed = typeof window.confirmDialog === 'function'
+            ? await window.confirmDialog({
+                title: 'Devolver decisiones a pendientes',
+                question: count === 1
+                    ? '¿Desea devolver esta diferencia a pendientes?'
+                    : `¿Desea devolver las ${count} diferencias resueltas a pendientes?`,
+                description: 'Se restaurarán los valores anteriores de toda la importación y podrá decidir nuevamente. Si algún registro cambió después, no se modificará ninguno.',
+                confirmText: count === 1 ? 'Devolver a pendientes' : `Devolver las ${count}`,
+                cancelText: 'Cancelar',
+                variant: 'warning',
+            })
+            : window.confirm(`¿Desea devolver ${count === 1 ? 'esta diferencia' : `las ${count} diferencias`} a pendientes?`);
+
+        if (!confirmed) return;
+
+        if (isPreview) {
+            toast('Vista previa: la devolución masiva se simuló sin guardar cambios.', 'success');
+            announce('Simulación terminada. No se guardaron cambios.');
+            return;
+        }
+
+        bulkSaving = true;
+        renderBulkTabAction();
+        try {
+            const response = await fetch(`/api/estadisticas/importaciones/${importId}/diferencias/reabrir-lote`, {
+                method: 'POST',
+                headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrfToken },
+            });
+            const payload = await response.json();
+            if (!response.ok || !payload.ok) throw new Error(payload.message || 'No se pudieron devolver las diferencias a pendientes.');
+
+            window.invalidateImportDifferencesViewSnapshot?.();
+            bulkSaving = false;
+            currentStatus = 'pending';
+            currentPage = 1;
+            selectedDifferenceId = null;
+            document.querySelectorAll('[data-difference-status]').forEach(tab => {
+                const active = tab.dataset.differenceStatus === 'pending';
+                tab.classList.toggle('is-active', active);
+                tab.setAttribute('aria-pressed', active ? 'true' : 'false');
+            });
+            await load();
+            toast(payload.message, 'success');
+            announce(payload.message);
+        } catch (error) {
+            bulkSaving = false;
+            renderBulkTabAction();
+            if (trigger) trigger.disabled = false;
+            toast(error.message, 'error');
+            announce(`No se devolvieron las diferencias. ${error.message}`);
         }
     }
 
@@ -1176,7 +1249,13 @@
             bulkDefaultDecision = null;
             bulkDecisionOverrides.clear();
             rerenderOptimizedList('[data-start-bulk-decisions]');
-            announce('Se cancelaron las decisiones preparadas. No se guardaron cambios.');
+            announce('Se restablecieron las decisiones preparadas. No se guardaron cambios.');
+            return;
+        }
+
+        const reopenBulk = event.target.closest('[data-reopen-bulk-differences]');
+        if (reopenBulk) {
+            reopenBulkDifferences(reopenBulk);
             return;
         }
 
