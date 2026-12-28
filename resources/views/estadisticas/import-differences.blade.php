@@ -78,25 +78,61 @@
             ></section>
 
             <section id="differences-loading" class="import-differences-state" role="status">
+                <div class="import-difference-skeleton-bulk import-difference-bulk-action-row" aria-hidden="true">
+                    <div class="import-difference-bulk-action-row-inner">
+                        <div class="import-difference-bulk-decision-zone">
+                            <span class="import-difference-bulk-choice-label">Resolver todas:</span>
+                            <div class="import-difference-bulk-choices">
+                                <button type="button" class="ui-button ui-button--secondary import-difference-bulk-choice" disabled tabindex="-1">
+                                    <i class="far fa-rectangle-list"></i>
+                                    <span class="import-difference-bulk-label-wide">Conservar actual</span>
+                                    <span class="import-difference-bulk-label-short">Actual</span>
+                                </button>
+                                <button type="button" class="ui-button ui-button--secondary import-difference-bulk-choice" disabled tabindex="-1">
+                                    <i class="far fa-file-lines"></i>
+                                    <span class="import-difference-bulk-label-wide">Usar archivo</span>
+                                    <span class="import-difference-bulk-label-short">Archivo</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
                 <div class="import-differences-loading-grid" aria-hidden="true">
                     <div class="import-differences-list-skeleton">
                         @for ($row = 0; $row < 10; $row++)
                             <article class="import-difference-row-skeleton {{ $row === 0 ? 'is-active' : '' }}" data-difference-loading-row>
                                 <div class="import-difference-row-skeleton-trigger">
-                                    <span class="import-difference-skeleton-bar import-difference-skeleton-heading"></span>
+                                    <span class="import-difference-skeleton-bar import-difference-skeleton-person-icon"></span>
+                                    <span class="import-difference-skeleton-person">
+                                        <span class="import-difference-skeleton-bar import-difference-skeleton-name"></span>
+                                        <span class="import-difference-skeleton-bar import-difference-skeleton-folio"></span>
+                                    </span>
+                                    <span class="import-difference-skeleton-bar import-difference-skeleton-summary"></span>
+                                    <span class="import-difference-skeleton-bar import-difference-skeleton-chevron"></span>
                                 </div>
 
                                 @if ($row === 0)
                                     <div class="import-difference-row-skeleton-detail">
-                                        <div class="import-difference-skeleton-section">
-                                            <span class="import-difference-skeleton-bar import-difference-skeleton-wide"></span>
+                                        <div class="import-difference-skeleton-column-head">
+                                            <span class="import-difference-skeleton-bar"></span>
+                                            <span class="import-difference-skeleton-bar"></span>
+                                            <span></span>
+                                            <span class="import-difference-skeleton-bar"></span>
                                         </div>
-                                        <div class="import-difference-skeleton-pair">
-                                            <span class="import-difference-skeleton-bar"></span>
-                                            <span class="import-difference-skeleton-bar"></span>
+                                        <div class="import-difference-skeleton-fields">
+                                            @for ($field = 0; $field < 3; $field++)
+                                                <div class="import-difference-skeleton-field-row">
+                                                    <span class="import-difference-skeleton-bar import-difference-skeleton-field-label"></span>
+                                                    <span class="import-difference-skeleton-value"><span class="import-difference-skeleton-bar"></span></span>
+                                                    <span class="import-difference-skeleton-bar import-difference-skeleton-arrow"></span>
+                                                    <span class="import-difference-skeleton-value"><span class="import-difference-skeleton-bar"></span></span>
+                                                </div>
+                                            @endfor
                                         </div>
                                         <div class="import-difference-skeleton-actions">
+                                            <span></span>
                                             <span class="import-difference-skeleton-bar"></span>
+                                            <span></span>
                                             <span class="import-difference-skeleton-bar"></span>
                                         </div>
                                     </div>
@@ -108,7 +144,7 @@
                 <span class="sr-only">Cargando diferencias</span>
             </section>
 
-            <section id="differences-list" class="import-differences-list hidden" aria-live="polite"></section>
+            <section id="differences-list" class="import-differences-list hidden"></section>
 
             <x-ui.data-table.footer
                 class="users-table-footer failed-imports-footer import-differences-footer"
@@ -780,6 +816,7 @@
         const searchTerm = searchInput?.value.trim() || '';
         const hasSearch = searchTerm !== '';
         const total = Number(counts.total) || 0;
+        const pending = Number(counts.pending) || 0;
         const resolved = Number(counts.resolved) || 0;
         const legacy = !hasSearch && total === 0 && expectedDifferenceCount > 0;
 
@@ -803,14 +840,14 @@
             icon = 'fa-check';
             title = 'No quedan diferencias pendientes';
             message = 'Todas las diferencias ya fueron atendidas.';
-            action = `<div class="import-differences-empty-actions">
-                <button class="users-table-state-action" type="button" data-show-resolved-differences>Ver resueltas</button>
-                <a class="users-table-state-action" href="{{ route('statistic.import-history-view') }}" data-history-back="true" data-history-back-scope="imports">Volver al historial</a>
-            </div>`;
+            action = '<button class="users-table-state-action" type="button" data-show-resolved-differences>Ver resueltas</button>';
         } else if (currentStatus === 'resolved') {
             icon = 'fa-clock-rotate-left';
             title = 'Todavía no hay diferencias resueltas';
             message = 'Las decisiones tomadas aparecerán aquí.';
+            if (pending > 0) {
+                action = '<button class="users-table-state-action" type="button" data-show-pending-differences>Ver pendientes</button>';
+            }
         }
 
         list.innerHTML = `<div class="users-table-state users-table-state--${kind} import-differences-empty" role="status">
@@ -960,15 +997,9 @@
                 : '';
             info.classList.remove('is-loading');
             const footer = info.closest('.import-differences-footer');
-            const hasResults = page.total > 0;
-            footer?.classList.toggle('hidden', !hasResults);
-            if (hasResults) {
-                info.innerHTML = `<span class="users-table-info-main">Mostrando <span class="font-semibold text-gray-900">${first}-${last}</span> de <span class="font-semibold text-gray-900">${page.total}</span>${unfilteredTotal}</span>`;
-                renderPagination(page);
-            } else {
-                info.replaceChildren();
-                pagination.replaceChildren();
-            }
+            footer?.classList.remove('hidden');
+            info.innerHTML = `<span class="users-table-info-main">Mostrando <span class="font-semibold text-gray-900">${first}-${last}</span> de <span class="font-semibold text-gray-900">${page.total}</span>${unfilteredTotal}</span>`;
+            renderPagination(page);
             announce(`${records.length} diferencias mostradas.`);
             if (shouldScrollToReview) {
                 shouldScrollToReview = false;
@@ -980,6 +1011,7 @@
             list.innerHTML = `<div class="users-table-state import-differences-load-error"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><strong>No se pudieron cargar las diferencias</strong><span>${escapeHtml(error.message)}</span><button type="button" class="ui-button ui-button--secondary" data-retry-differences>Reintentar</button></div>`;
             info.classList.remove('is-loading');
             info.textContent = 'Carga interrumpida';
+            info.closest('.import-differences-footer')?.classList.add('hidden');
             pagination.replaceChildren();
             settled = true;
         } finally {
@@ -1236,6 +1268,12 @@
         const showResolved = event.target.closest('[data-show-resolved-differences]');
         if (showResolved) {
             switchDifferenceStatus('resolved');
+            return;
+        }
+
+        const showPending = event.target.closest('[data-show-pending-differences]');
+        if (showPending) {
+            switchDifferenceStatus('pending');
             return;
         }
 

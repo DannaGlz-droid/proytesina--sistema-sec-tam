@@ -1245,10 +1245,14 @@ document.addEventListener('DOMContentLoaded', function () {
         const different = Number(imp.rows_changed_existing || imp.changed_existing || 0);
         const pendingDifferences = Number(imp.pending_differences || 0);
         const resolvedDifferences = Number(imp.resolved_differences || 0);
-        const visibleDifferences = imp.is_reversed
-            ? different
-            : (pendingDifferences > 0 ? pendingDifferences : (resolvedDifferences > 0 ? resolvedDifferences : different));
-        const toCorrect = Number(imp.rows_failed || 0);
+        const correctedFailedRecords = Number(imp.corrected_failed_records || 0);
+        const importedFailedRecords = Number(imp.imported_failed_records || 0);
+        const discardedFailedRecords = Number(imp.discarded_failed_records || 0);
+        const currentFailed = Number(imp.rows_failed || 0);
+        const toCorrect = currentFailed;
+        const initiallyAdded = Math.max(0, added - importedFailedRecords);
+        const unclassifiedDifferences = Math.max(0, different - pendingDifferences - resolvedDifferences);
+        const followUpTotal = correctedFailedRecords + importedFailedRecords + discardedFailedRecords + resolvedDifferences;
 
         if (imp.status === 'failed') {
             const failureReason = String(imp.error_summary || imp.failure_reason || '').trim();
@@ -1256,7 +1260,7 @@ document.addEventListener('DOMContentLoaded', function () {
             return `<div class="imports-result-empty imports-result-empty--failed"><span title="${escapeHtml(resultText)}">${escapeHtml(resultText)}</span></div>`;
         }
 
-        if (added + unchanged + different + toCorrect === 0) {
+        if (added + unchanged + different + toCorrect + followUpTotal === 0) {
             if (imp.status === 'processing') {
                 return '<div class="imports-result-empty"><strong>En proceso</strong><small>Calculando el resultado</small></div>';
             }
@@ -1264,48 +1268,108 @@ document.addEventListener('DOMContentLoaded', function () {
             return '<div class="imports-result-empty"><strong>Sin cambios</strong><small>No se agregaron ni modificaron registros</small></div>';
         }
 
-        const metrics = [
+        const actionMetrics = [
             {
                 value: toCorrect,
-                label: imp.is_reversed
-                    ? (toCorrect === 1 ? 'pendiente descartado' : 'pendientes descartados')
-                    : 'por corregir',
+                label: 'por corregir',
                 modifier: 'imports-result-correction',
-                title: imp.is_reversed
-                    ? 'Registros pendientes descartados al revertir la carga'
-                    : 'Registros que requieren corrección',
+                title: 'Registros que requieren corrección',
+                action: 'correction',
             },
             {
-                value: visibleDifferences,
-                label: imp.is_reversed
-                    ? (different === 1 ? 'diferencia' : 'diferencias')
-                    : (pendingDifferences > 0
-                        ? 'por revisar'
-                        : (resolvedDifferences > 0
-                            ? (visibleDifferences === 1 ? 'diferencia revisada' : 'diferencias revisadas')
-                            : (visibleDifferences === 1 ? 'diferencia' : 'diferencias'))),
+                value: pendingDifferences + unclassifiedDifferences,
+                label: 'por revisar',
                 modifier: 'imports-result-different',
-                title: imp.is_reversed
-                    ? 'Diferencias descartadas al revertir la carga'
-                    : (pendingDifferences > 0
-                        ? 'Comparar la información actual con la propuesta por este archivo'
-                        : 'Folios existentes con información distinta'),
+                title: 'Comparar la información actual con la propuesta por este archivo',
+                action: 'difference',
             },
-            { value: added, label: added === 1 ? 'agregado' : 'agregados', modifier: 'imports-result-added', title: imp.is_reversed ? 'Registros que esta carga agregó antes de revertirse' : 'Registros nuevos guardados' },
+        ].filter(metric => metric.value > 0);
+
+        const closedMetrics = [
+            {
+                value: resolvedDifferences,
+                label: resolvedDifferences === 1 ? 'diferencia revisada' : 'diferencias revisadas',
+                modifier: 'imports-result-reviewed',
+                title: 'Diferencias cuya decisión ya fue confirmada',
+                completed: true,
+            },
+            { value: initiallyAdded, label: initiallyAdded === 1 ? 'agregado' : 'agregados', modifier: 'imports-result-added', title: 'Registros nuevos guardados durante la carga' },
+            {
+                value: importedFailedRecords,
+                label: importedFailedRecords === 1 ? 'corregido e importado' : 'corregidos e importados',
+                modifier: 'imports-result-reviewed',
+                title: 'Registros que se corrigieron y posteriormente se importaron',
+                completed: true,
+            },
+            {
+                value: discardedFailedRecords,
+                label: discardedFailedRecords === 1 ? 'descartado' : 'descartados',
+                modifier: 'imports-result-discarded',
+                title: 'Registros fallidos descartados durante la revisión',
+            },
             { value: unchanged, label: unchanged === 1 ? 'ya existente' : 'ya existentes', modifier: 'imports-result-unchanged', title: 'Folios que ya existían con la misma información' },
         ].filter(metric => metric.value > 0);
 
-        const description = metrics.map(metric => `${metric.value} ${metric.label}`).join(', ');
+        const closedDescription = closedMetrics.map(metric => `${metric.value} ${metric.label}`).join(', ');
+        const finishedReviewTotal = resolvedDifferences + importedFailedRecords + discardedFailedRecords;
+        const attendedTotal = finishedReviewTotal;
+        const hasFinishedReview = finishedReviewTotal > 0;
+        const addedMetric = closedMetrics.find(metric => metric.modifier === 'imports-result-added');
+        const unchangedMetric = closedMetrics.find(metric => metric.modifier === 'imports-result-unchanged');
+        let activeMetrics = [...actionMetrics];
+
+        if (actionMetrics.length === 0 && hasFinishedReview) {
+            activeMetrics.push({
+                value: attendedTotal,
+                label: attendedTotal === 1 ? 'atendido' : 'atendidos',
+                modifier: 'imports-result-attended',
+                title: closedDescription,
+            });
+        }
+
+        if (addedMetric) {
+            activeMetrics.push(addedMetric);
+        }
+
+        if (unchangedMetric) {
+            activeMetrics.push(unchangedMetric);
+        }
+
+        if (activeMetrics.length === 0) {
+            activeMetrics = [{
+                label: 'Sin cambios',
+                modifier: 'imports-result-final',
+                title: closedDescription,
+                ariaLabel: `Sin cambios (${closedDescription})`,
+                statusSummary: true,
+            }];
+        }
+
+        const revertedMetrics = [
+            { value: currentFailed, label: currentFailed === 1 ? 'pendiente descartado' : 'pendientes descartados', modifier: 'imports-result-correction', title: 'Registros pendientes descartados al revertir la carga' },
+            { value: different, label: different === 1 ? 'diferencia' : 'diferencias', modifier: 'imports-result-different', title: 'Diferencias descartadas al revertir la carga' },
+            { value: added, label: added === 1 ? 'agregado' : 'agregados', modifier: 'imports-result-added', title: 'Registros que esta carga agregó antes de revertirse' },
+            { value: unchanged, label: unchanged === 1 ? 'ya existente' : 'ya existentes', modifier: 'imports-result-unchanged', title: 'Folios que ya existían con la misma información' },
+        ].filter(metric => metric.value > 0);
+
+        const metrics = imp.is_reversed ? revertedMetrics : activeMetrics;
+
+        const description = metrics.map(metric => metric.ariaLabel || `${metric.value} ${metric.label}`).join(', ');
         const metricMarkup = metrics.map(metric => {
-            const content = `<strong>${metric.value.toLocaleString('es-MX')}</strong><span>${metric.label}</span>`;
+            if (metric.statusSummary) {
+                const icon = metric.completed ? '<i class="fas fa-circle-check" aria-hidden="true"></i>' : '';
+                return `<span class="imports-result-text imports-result-final${metric.completed ? ' is-reviewed' : ''}" title="${escapeHtml(metric.title)}">${icon}<span>${metric.label}</span></span>`;
+            }
+
+            const content = `${metric.completed ? '<i class="fas fa-circle-check" aria-hidden="true"></i>' : ''}<strong>${metric.value.toLocaleString('es-MX')}</strong><span>${metric.label}</span>`;
 
             if (imp.is_reversed || metric.modifier === 'imports-result-unchanged') {
                 return `<span class="imports-result-text ${metric.modifier}" title="${metric.title}">${content}</span>`;
             }
 
-            return metric.modifier === 'imports-result-correction'
-                ? `<a class="imports-result-badge ${metric.modifier}" href="/estadisticas/importaciones/${imp.id}/registros-fallidos" data-imports-table-return="${escapeHtml(`${window.location.pathname}${window.location.search}`)}" title="Abrir los registros que requieren corrección">${content}<i class="fas fa-arrow-right" aria-hidden="true"></i></a>`
-                : (metric.modifier === 'imports-result-different'
+            return metric.action === 'correction'
+                ? `<a class="imports-result-badge ${metric.modifier}" href="/estadisticas/importaciones/${imp.id}/registros-fallidos" data-imports-table-return="${escapeHtml(`${window.location.pathname}${window.location.search}`)}" title="${escapeHtml(metric.title)}">${content}<i class="fas fa-arrow-right" aria-hidden="true"></i></a>`
+                : (metric.action === 'difference'
                     ? `<a class="imports-result-badge ${metric.modifier}" href="/estadisticas/importaciones/${imp.id}/diferencias" data-imports-table-return="${escapeHtml(`${window.location.pathname}${window.location.search}`)}" title="Revisar las diferencias detectadas">${content}<i class="fas fa-arrow-right" aria-hidden="true"></i></a>`
                     : `<span class="imports-result-badge ${metric.modifier}" title="${metric.title}">${content}</span>`);
         }).join('');
@@ -1366,31 +1430,44 @@ document.addEventListener('DOMContentLoaded', function () {
             const addedRows = Number(imp.rows_imported || 0);
             const pendingDifferenceRows = Number(imp.pending_differences || 0);
             const failedRows = Number(imp.rows_failed || 0);
-            const statusClass = imp.is_reversed ? 'status-reversed' : `status-${imp.status}`;
-            const statusText = imp.is_reversed ? 'Revertido' : (imp.status === 'completed' ? 'Completado' : imp.status === 'processing' ? 'Procesando' : 'Fallido');
+            const requiresCorrection = failedRows > 0;
+            const requiresReview = pendingDifferenceRows > 0;
+            const completedStatusText = requiresCorrection && requiresReview
+                ? 'Requiere atención'
+                : (requiresCorrection ? 'Requiere corrección' : (requiresReview ? 'Requiere revisión' : 'Sin pendientes'));
+            const statusClass = imp.is_reversed
+                ? 'status-reversed'
+                : `status-${imp.status}${imp.status === 'completed' && requiresCorrection && requiresReview
+                    ? ' status-needs-attention'
+                    : (imp.status === 'completed' && requiresCorrection
+                        ? ' status-needs-correction'
+                        : (imp.status === 'completed' && requiresReview ? ' status-needs-review' : ''))}`;
+            const statusText = imp.is_reversed ? 'Revertido' : (imp.status === 'completed' ? completedStatusText : imp.status === 'processing' ? 'Procesando' : 'Fallido');
             const statusHelp = imp.is_reversed
                 ? (addedRows > 0
                     ? 'Los datos agregados fueron retirados. El resultado muestra lo ocurrido antes de revertir la carga.'
                     : 'La importación fue revertida, pero no había registros agregados que retirar.')
                 : (imp.status === 'completed'
-                    ? 'La carga terminó y sus datos continúan aplicados.'
+                    ? (requiresCorrection && requiresReview
+                        ? 'La carga terminó, pero aún hay registros por corregir y diferencias por revisar.'
+                        : (requiresCorrection
+                            ? 'La carga terminó, pero aún hay registros por corregir.'
+                            : (requiresReview
+                                ? 'La carga terminó, pero aún hay diferencias por revisar.'
+                                : 'La carga terminó sin acciones pendientes.')))
                     : (imp.status === 'processing'
                         ? 'La carga todavía se está procesando.'
                         : 'El archivo no pudo procesarse y no agregó datos.'));
             if (!imp.is_reversed && imp.status === 'completed') {
-                if (failedRows > 0) {
+                if (requiresCorrection) {
                     row.classList.add('has-corrections');
-                } else if (pendingDifferenceRows > 0) {
+                } else if (requiresReview) {
                     row.classList.add('has-differences');
                 }
             }
             const statusNote = imp.is_reversed
                 ? (addedRows > 0 ? 'Datos retirados' : 'No agregó datos')
-                : (imp.status === 'processing'
-                    ? 'Resultado en curso'
-                    : (imp.status === 'failed'
-                        ? ''
-                        : (failedRows > 0 ? 'Requiere corrección' : (pendingDifferenceRows > 0 ? 'Requiere revisión' : ''))));
+                : '';
             
             const canReverse = !imp.is_reversed && imp.status === 'completed';
             const newerActiveImport = canReverse ? findNewerActiveImport(imp) : null;
@@ -1432,9 +1509,9 @@ document.addEventListener('DOMContentLoaded', function () {
                 <td class="imports-result-column"><div class="imports-result-cell">${renderImportResult(imp)}</div></td>
                 <td class="imports-status-cell"><div class="imports-status-wrap"><div class="imports-status ${statusClass}" title="${escapeHtml(statusHelp)}" aria-label="${statusText}. ${escapeHtml(statusHelp)}"><span class="imports-status-dot" aria-hidden="true"></span><span>${statusText}</span></div>${statusNote ? `<small class="imports-status-note">${statusNote}</small>` : ''}</div></td>
                 <td class="dt-actions-cell imports-actions-cell"><div class="users-row-menu-wrap"><button type="button" class="users-row-menu-button" data-import-menu-toggle aria-haspopup="menu" aria-expanded="false" aria-label="Acciones de ${escapeHtml(imp.original_name)}"><i class="fas fa-ellipsis-v" aria-hidden="true"></i></button><div class="users-row-menu hidden" data-import-action-menu role="menu">
-                    ${currentImportView === 'active' && failedRows > 0 ? `<a role="menuitem" class="users-row-menu-item" href="/estadisticas/importaciones/${imp.id}/registros-fallidos" data-imports-table-return="${escapeHtml(`${window.location.pathname}${window.location.search}`)}"><i class="fas fa-exclamation-circle users-row-menu-icon" aria-hidden="true"></i><span>Revisar y corregir</span></a>` : ''}
+                    ${currentImportView === 'active' && failedRows > 0 ? `<a role="menuitem" class="users-row-menu-item" href="/estadisticas/importaciones/${imp.id}/registros-fallidos" data-imports-table-return="${escapeHtml(`${window.location.pathname}${window.location.search}`)}"><i class="fas fa-exclamation-circle users-row-menu-icon" aria-hidden="true"></i><span>Corregir registros</span></a>` : ''}
                     ${currentImportView === 'active' && pendingDifferenceRows > 0 ? `<a role="menuitem" class="users-row-menu-item" href="/estadisticas/importaciones/${imp.id}/diferencias" data-imports-table-return="${escapeHtml(`${window.location.pathname}${window.location.search}`)}"><i class="fas fa-code-compare users-row-menu-icon" aria-hidden="true"></i><span>Revisar diferencias</span></a>` : ''}
-                    ${currentImportView === 'active' ? `<button type="button" role="menuitem" class="users-row-menu-item${isReversalBlocked ? ' is-reversal-blocked' : ''}" data-reverse-import="${imp.id}" title="${escapeHtml(reverseActionTitle)}" aria-label="${escapeHtml(isReversalBlocked ? `Revertir, bloqueado. ${reverseActionTitle}` : 'Revertir importación')}" ${canReverse ? '' : 'disabled'}><i class="fas ${isReversalBlocked ? 'fa-lock' : 'fa-undo'} users-row-menu-icon" aria-hidden="true"></i><span>${isReversalBlocked ? 'Revertir (bloqueado)' : 'Revertir'}</span></button>` : ''}
+                    ${currentImportView === 'active' ? `<button type="button" role="menuitem" class="users-row-menu-item${isReversalBlocked ? ' is-reversal-blocked' : ''}" data-reverse-import="${imp.id}" title="${escapeHtml(reverseActionTitle)}" aria-label="${escapeHtml(isReversalBlocked ? `Revertir importación, bloqueada. ${reverseActionTitle}` : 'Revertir importación')}" ${canReverse ? '' : 'disabled'}><i class="fas ${isReversalBlocked ? 'fa-lock' : 'fa-undo'} users-row-menu-icon" aria-hidden="true"></i><span>${isReversalBlocked ? 'Revertir (bloqueada)' : 'Revertir'}</span></button>` : ''}
                     ${continuationAction}
                     ${canDeleteHistory ? `<button type="button" role="menuitem" class="users-row-menu-item users-row-menu-item-danger" data-delete-import="${imp.id}" title="${escapeHtml(deleteHistoryTitle)}"><i class="fas fa-trash users-row-menu-icon" aria-hidden="true"></i><span>Eliminar historial</span></button>` : ''}
                 </div></div></td>

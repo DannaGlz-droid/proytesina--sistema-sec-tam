@@ -862,6 +862,9 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
 }
 
 .statistics-import-history-page .status-completed .imports-status-dot { background: #10b981; }
+.statistics-import-history-page .status-completed.status-needs-attention .imports-status-dot,
+.statistics-import-history-page .status-completed.status-needs-correction .imports-status-dot { background: #b4234d; }
+.statistics-import-history-page .status-completed.status-needs-review .imports-status-dot { background: #c28116; }
 .statistics-import-history-page .status-processing .imports-status-dot { background: #d97706; }
 .statistics-import-history-page .status-failed .imports-status-dot { background: #dc2626; }
 .statistics-import-history-page .status-reversed .imports-status-dot { background: #94a3b8; }
@@ -1290,11 +1293,15 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
 }
 
 .statistics-import-history-page .imports-table tbody tr.is-selected td {
-    background: #eef2f6 !important;
+    background: var(--data-table-selected, #fdf2f5) !important;
+}
+
+.statistics-import-history-page .imports-table tbody tr.is-selected:hover td {
+    background: var(--data-table-selected-hover, #fae8ee) !important;
 }
 
 .statistics-import-history-page .imports-table tbody tr.is-selected td:first-child {
-    box-shadow: inset 3px 0 0 #526278;
+    box-shadow: inset 3px 0 0 var(--data-table-selected-indicator, #750b35);
 }
 
 .statistics-import-history-page .imports-table tbody tr.has-corrections td {
@@ -1315,7 +1322,7 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
 
 .statistics-import-history-page .imports-table tbody tr.has-corrections.is-selected td:first-child,
 .statistics-import-history-page .imports-table tbody tr.has-differences.is-selected td:first-child {
-    box-shadow: inset 3px 0 0 #526278;
+    box-shadow: inset 3px 0 0 var(--data-table-selected-indicator, #750b35);
 }
 
 .statistics-import-history-page .imports-file-cell {
@@ -1382,6 +1389,21 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
     font-weight: 600;
 }
 
+.statistics-import-history-page .imports-result-final {
+    color: #66758a;
+    cursor: help;
+}
+
+.statistics-import-history-page .imports-result-final.is-reviewed {
+    color: #377052;
+    font-weight: 600;
+}
+
+.statistics-import-history-page .imports-result-final.is-reviewed > i:first-child {
+    color: #0b7a45;
+    font-size: .62rem;
+}
+
 .statistics-import-history-page .imports-result-badge {
     display: inline-flex;
     min-width: 0;
@@ -1417,6 +1439,16 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
     color: #2f6b49;
 }
 
+.statistics-import-history-page .imports-result-badge.imports-result-attended {
+    border-color: #9fc9ae;
+    background: #fff;
+    color: #47715a;
+}
+
+.statistics-import-history-page .imports-result-badge.imports-result-attended strong {
+    color: #2f6b49;
+}
+
 .statistics-import-history-page .imports-result-badge.imports-result-different {
     border-color: #ead9b7;
     background: #fff8e9;
@@ -1440,6 +1472,46 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
 .statistics-import-history-page a.imports-result-badge.imports-result-correction:hover {
     border-color: #c9879d;
     background: #fce8ee;
+}
+
+.statistics-import-history-page a.imports-result-badge.imports-result-ready {
+    border-color: #ead9b7;
+    background: #fff8e9;
+    color: #80602b;
+}
+
+.statistics-import-history-page a.imports-result-badge.imports-result-ready strong {
+    color: #795514;
+}
+
+.statistics-import-history-page a.imports-result-badge.imports-result-ready:hover {
+    border-color: #d6bc84;
+    background: #fff2d6;
+}
+
+.statistics-import-history-page .imports-result-badge.imports-result-reviewed {
+    border-color: #8fc4a4;
+    background: #fff;
+    color: #377052;
+}
+
+.statistics-import-history-page .imports-result-badge.imports-result-reviewed strong {
+    color: #286343;
+}
+
+.statistics-import-history-page .imports-result-badge.imports-result-reviewed > i:first-child {
+    color: #0b7a45;
+    font-size: .62rem;
+}
+
+.statistics-import-history-page .imports-result-badge.imports-result-discarded {
+    border-color: #d8dee7;
+    background: #fff;
+    color: #66758a;
+}
+
+.statistics-import-history-page .imports-result-badge.imports-result-discarded strong {
+    color: #526278;
 }
 
 .statistics-import-history-page .imports-result-list.is-reverted .imports-result-text,
@@ -1587,8 +1659,9 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
     }
 
     .statistics-import-history-page .imports-table tbody tr.imports-table-row.is-selected {
-        border-color: #7b899b;
-        box-shadow: inset 3px 0 0 #526278, 0 1px 2px rgba(30, 41, 59, .06);
+        border-color: var(--data-table-selected-indicator, #750b35);
+        background: var(--data-table-selected, #fdf2f5);
+        box-shadow: inset 3px 0 0 var(--data-table-selected-indicator, #750b35), 0 1px 2px rgba(30, 41, 59, .06);
     }
 
     .statistics-import-history-page .imports-table tbody tr.imports-table-row.has-corrections {
@@ -1603,8 +1676,8 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
 
     .statistics-import-history-page .imports-table tbody tr.imports-table-row.has-corrections.is-selected,
     .statistics-import-history-page .imports-table tbody tr.imports-table-row.has-differences.is-selected {
-        border-color: #7b899b;
-        box-shadow: inset 3px 0 0 #526278, 0 1px 2px rgba(30, 41, 59, .06);
+        border-color: var(--data-table-selected-indicator, #750b35);
+        box-shadow: inset 3px 0 0 var(--data-table-selected-indicator, #750b35), 0 1px 2px rgba(30, 41, 59, .06);
     }
 
     .statistics-import-history-page .imports-table tbody tr.imports-table-row > td {
@@ -1984,6 +2057,19 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
     width: 72%;
 }
 
+.statistics-failed-imports-page .failed-imports-skeleton-heading {
+    min-height: 2.375rem;
+    align-content: center;
+    padding: .58rem .82rem;
+    border-bottom: 1px solid var(--failed-line);
+    background: var(--failed-section);
+}
+
+.statistics-failed-imports-page .failed-imports-skeleton-heading > div {
+    width: min(13rem, 45%);
+    height: .8rem;
+}
+
 .statistics-failed-imports-page .failed-imports-skeleton-fields {
     gap: .8rem 1rem;
     padding-block: 1.15rem;
@@ -2000,10 +2086,6 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
 .statistics-failed-imports-page .failed-imports-skeleton-location {
     flex: 1;
     align-content: center;
-}
-
-.statistics-failed-imports-page .failed-imports-skeleton-location > div:last-child {
-    grid-column: 1 / -1;
 }
 
 .statistics-failed-imports-page .failed-imports-skeleton-summary {
@@ -2028,9 +2110,6 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
         grid-template-columns: minmax(0, 1fr);
     }
 
-    .statistics-failed-imports-page .failed-imports-skeleton-location > div:last-child {
-        grid-column: auto;
-    }
 }
 
 @media (min-width: 1280px) {
@@ -6653,10 +6732,16 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
 }
 
 .statistics-import-differences-page.is-compact-review .import-difference-accordion-summary small.is-prepared {
+    color: var(--ui-text-secondary, #526278);
+    font-weight: 550;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-accordion-summary small.is-prepared i {
     color: var(--brand-primary, #611132);
 }
 
 .statistics-import-differences-page.is-compact-review .import-difference-accordion-summary small.is-prepared.is-exception {
+    color: var(--brand-primary, #611132);
     font-weight: 700;
 }
 
@@ -6912,17 +6997,28 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
     }
 }
 
-/* Compact review keeps the final accordion geometry and the system shimmer. */
+/* Keep the accordion geometry while using the simpler loading blocks from failed imports. */
 .statistics-import-differences-page.is-compact-review .import-differences-list-skeleton {
     display: grid;
     width: 100%;
-    max-width: 72rem;
-    gap: .65rem;
+    max-width: none;
+    gap: .55rem;
     margin-inline: auto;
 }
 
+.statistics-import-differences-page.is-compact-review .import-differences-loading-grid {
+    display: block;
+    padding: .7rem 1.25rem 1.1rem;
+    background: #fafafa;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-skeleton-bulk {
+    position: static;
+}
+
 .statistics-import-differences-page .import-differences-tab span[hidden] {
-    display: none !important;
+    display: inline-flex !important;
+    visibility: hidden;
 }
 
 .statistics-import-differences-page.is-compact-review .import-difference-row-skeleton {
@@ -6937,11 +7033,13 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
 }
 
 .statistics-import-differences-page.is-compact-review .import-difference-row-skeleton-trigger {
-    display: flex;
+    display: grid;
     min-height: 3.55rem;
+    grid-template-columns: 1.4rem minmax(0, 1fr) auto 1rem;
     align-items: center;
-    background: var(--ui-surface, #fff);
-    padding: .72rem 1rem;
+    gap: .55rem;
+    background: var(--ui-surface-soft, #f8fafc);
+    padding: .58rem .8rem;
 }
 
 /* Empty differences use the same two-surface treatment as failed imports:
@@ -6960,18 +7058,6 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
 .statistics-import-differences-page .import-differences-empty {
     min-height: 13rem;
     background: var(--ui-surface, #fff);
-}
-
-.statistics-import-differences-page .import-differences-empty-actions {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: .5rem;
-    margin-top: .35rem;
-}
-
-.statistics-import-differences-page .import-differences-empty-actions .users-table-state-action {
-    margin-top: 0;
 }
 
 /* A filtered list with no matches follows the shared table-search pattern:
@@ -6994,64 +7080,218 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
 
 .statistics-import-differences-page.is-compact-review .import-difference-row-skeleton.is-active .import-difference-row-skeleton-trigger {
     border-bottom: 1px solid var(--failed-line, #d9e1ea);
-    background: var(--ui-surface, #fff);
+    background: var(--ui-surface-section, #f3f4f6);
 }
 
 .statistics-import-differences-page.is-compact-review .import-difference-skeleton-bar {
     display: block;
     width: 100%;
-    height: 1.75rem;
-    border-radius: 6px;
+    height: .8rem;
+    border-radius: .25rem;
     background: linear-gradient(90deg, #eef2f6 25%, #f8fafc 45%, #eef2f6 65%);
     background-size: 240% 100%;
     animation: usersSkeletonPulse 1.15s ease-in-out infinite;
 }
 
-.statistics-import-differences-page.is-compact-review .import-difference-skeleton-heading {
+.statistics-import-differences-page.is-compact-review .import-difference-skeleton-bulk .import-difference-bulk-choice-label,
+.statistics-import-differences-page.is-compact-review .import-difference-skeleton-bulk .import-difference-bulk-choice {
+    position: relative;
+    color: transparent;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-skeleton-bulk .import-difference-bulk-choice {
+    overflow: hidden;
+    opacity: 1;
+    border-color: transparent;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-skeleton-bulk .import-difference-bulk-choice :is(i, span) {
+    visibility: hidden;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-skeleton-bulk .import-difference-bulk-choice-label::after,
+.statistics-import-differences-page.is-compact-review .import-difference-skeleton-bulk .import-difference-bulk-choice::after {
+    position: absolute;
+    display: block;
+    border-radius: .25rem;
+    background: linear-gradient(90deg, #eef2f6 25%, #f8fafc 45%, #eef2f6 65%);
+    background-size: 240% 100%;
+    animation: usersSkeletonPulse 1.15s ease-in-out infinite;
+    content: '';
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-skeleton-bulk .import-difference-bulk-choice-label::after {
+    top: 50%;
+    left: 0;
     width: 100%;
-    max-width: 26rem;
-    flex: 0 1 38%;
+    height: .7rem;
+    transform: translateY(-50%);
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-skeleton-bulk .import-difference-bulk-choice::after {
+    inset: 0;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-skeleton-person-icon {
+    width: .85rem;
+    height: 1rem;
+    justify-self: center;
+    visibility: hidden;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-skeleton-person {
+    display: grid;
+    min-width: 0;
+    gap: .3rem;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-skeleton-name {
+    width: min(18rem, 80%);
+    height: 1.1rem;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-skeleton-folio {
+    width: min(7.5rem, 40%);
+    height: .65rem;
+    visibility: hidden;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-skeleton-summary {
+    width: 11rem;
+    height: 1.1rem;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-skeleton-chevron {
+    width: .55rem;
+    height: .55rem;
+    justify-self: center;
+    visibility: hidden;
 }
 
 .statistics-import-differences-page.is-compact-review .import-difference-row-skeleton-detail {
     background: var(--ui-surface, #fff);
 }
 
-.statistics-import-differences-page.is-compact-review .import-difference-skeleton-section {
-    border-bottom: 1px solid var(--failed-line, #d9e1ea);
-    padding: .75rem 1rem;
-}
-
-.statistics-import-differences-page.is-compact-review .import-difference-skeleton-wide {
-    width: 62%;
-}
-
-.statistics-import-differences-page.is-compact-review .import-difference-skeleton-pair,
+.statistics-import-differences-page.is-compact-review .import-difference-skeleton-column-head,
+.statistics-import-differences-page.is-compact-review .import-difference-skeleton-field-row,
 .statistics-import-differences-page.is-compact-review .import-difference-skeleton-actions {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1rem;
+    grid-template-columns: minmax(8rem, 9.5rem) minmax(0, 1fr) 1.35rem minmax(0, 1fr);
+    align-items: center;
+    column-gap: .55rem;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-skeleton-column-head {
+    min-height: 2rem;
     border-bottom: 1px solid var(--failed-line, #d9e1ea);
-    padding: .75rem 1rem;
+    background: var(--ui-surface-section, #f3f4f6);
+    padding: .35rem .8rem;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-skeleton-column-head .import-difference-skeleton-bar {
+    width: min(8rem, 85%);
+    height: .8rem;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-skeleton-fields {
+    padding: .18rem .8rem .35rem;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-skeleton-field-row {
+    min-height: 2rem;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-skeleton-field-label {
+    width: min(8rem, 85%);
+    height: .9rem;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-skeleton-value {
+    display: flex;
+    min-height: 2rem;
+    align-items: center;
+    background: transparent;
+    padding: .3rem .62rem;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-skeleton-field-row:nth-child(2) .import-difference-skeleton-value {
+    min-height: 2.2rem;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-skeleton-value .import-difference-skeleton-bar {
+    width: min(22rem, 90%);
+    height: 1.4rem;
+    border-radius: 6px;
+}
+
+.statistics-import-differences-page.is-compact-review .import-difference-skeleton-arrow {
+    width: .55rem;
+    height: .4rem;
+    justify-self: center;
+    visibility: hidden;
 }
 
 .statistics-import-differences-page.is-compact-review .import-difference-skeleton-actions {
-    justify-items: center;
-    border-bottom: 0;
+    border-top: 1px solid var(--failed-line, #d9e1ea);
+    padding: .48rem .8rem;
 }
 
 .statistics-import-differences-page.is-compact-review .import-difference-skeleton-actions .import-difference-skeleton-bar {
-    width: min(9rem, 58%);
+    width: min(11.5rem, 100%);
+    height: 2.1rem;
+    justify-self: center;
+    border-radius: 6px;
 }
 
 @media (max-width: 760px) {
-    .statistics-import-differences-page.is-compact-review .import-difference-skeleton-heading {
-        max-width: 65%;
-        flex-basis: 65%;
+    .statistics-import-differences-page.is-compact-review .import-difference-row-skeleton-trigger {
+        grid-template-columns: 1.4rem minmax(0, 1fr) 1rem;
     }
 
-    .statistics-import-differences-page.is-compact-review .import-difference-skeleton-pair {
+    .statistics-import-differences-page.is-compact-review .import-difference-skeleton-summary {
+        grid-column: 2;
+        grid-row: 2;
+        width: min(11rem, 80%);
+    }
+
+    .statistics-import-differences-page.is-compact-review .import-difference-skeleton-chevron {
+        grid-column: 3;
+        grid-row: 1 / span 2;
+    }
+}
+
+@media (max-width: 639px) {
+    .statistics-import-differences-page.is-compact-review .import-differences-loading-grid {
+        padding: .65rem .75rem .9rem;
+    }
+}
+
+@media (max-width: 520px) {
+    .statistics-import-differences-page.is-compact-review .import-difference-skeleton-column-head {
+        display: none;
+    }
+
+    .statistics-import-differences-page.is-compact-review .import-difference-skeleton-field-row {
         grid-template-columns: minmax(0, 1fr);
+        gap: .35rem;
+        padding-block: .5rem;
+    }
+
+    .statistics-import-differences-page.is-compact-review .import-difference-skeleton-field-row > .import-difference-skeleton-value:last-child {
+        margin-top: .25rem;
+    }
+
+    .statistics-import-differences-page.is-compact-review .import-difference-skeleton-arrow {
+        display: none;
+    }
+
+    .statistics-import-differences-page.is-compact-review .import-difference-skeleton-actions {
+        grid-template-columns: minmax(0, 1fr);
+        gap: .5rem;
+    }
+
+    .statistics-import-differences-page.is-compact-review .import-difference-skeleton-actions > span:not(.import-difference-skeleton-bar) {
+        display: none;
     }
 }
 
@@ -7185,7 +7425,10 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
     .statistics-import-differences-page.is-compact-review.is-current-review
         .import-difference-accordion-detail
         .import-difference-compact-actions
-        .ui-button {
+        .ui-button,
+    .statistics-import-differences-page.is-compact-review.is-current-review
+        .import-difference-skeleton-actions
+        .import-difference-skeleton-bar {
         justify-self: start;
     }
 }
@@ -7287,6 +7530,104 @@ body .users-management-page.statistics-import-history-page .imports-table-card >
     min-width: 15rem !important;
     max-width: 22rem !important;
     margin-left: 0 !important;
+}
+
+/* This toolbar is nested beside the tabs instead of being a direct child of
+   the table panel. Mirror the shared table-control contract explicitly so it
+   does not fall back to the older blue focus treatment. */
+.users-management-page.statistics-import-differences-page
+    .users-table-card
+    .import-differences-panel-navigation > .import-differences-controls
+    .users-filter-search,
+.users-management-page.statistics-import-differences-page
+    .users-table-card
+    .import-differences-panel-navigation > .import-differences-controls
+    .users-page-size-button {
+    height: 2.05rem !important;
+    min-height: 2.05rem !important;
+}
+
+.users-management-page.statistics-import-differences-page
+    .users-table-card
+    .import-differences-panel-navigation > .import-differences-controls
+    .users-filter-search input {
+    height: 2.05rem !important;
+    min-height: 2.05rem !important;
+}
+
+.users-management-page.statistics-import-differences-page
+    .users-table-card
+    .import-differences-panel-navigation > .import-differences-controls
+    :is(.app-table-page-size, .users-page-size-dropdown) {
+    display: flex !important;
+    height: 2.05rem !important;
+    min-height: 2.05rem !important;
+    align-items: center !important;
+    margin: 0 !important;
+    line-height: 1 !important;
+}
+
+.users-management-page.statistics-import-differences-page
+    .users-table-card
+    .import-differences-panel-navigation > .import-differences-controls
+    .users-filter-search:focus-within {
+    border-color: var(--users-focus) !important;
+    outline: none !important;
+    background: #fff !important;
+    box-shadow: 0 0 0 2px var(--users-focus-ring) !important;
+}
+
+.users-management-page.statistics-import-differences-page
+    .users-table-card
+    .import-differences-panel-navigation > .import-differences-controls
+    .users-filter-search input:focus {
+    outline: none !important;
+    box-shadow: none !important;
+}
+
+.users-management-page.statistics-import-differences-page
+    .users-table-card
+    .import-differences-panel-navigation > .import-differences-controls
+    .users-page-size-button {
+    border-color: #dbe2ea !important;
+    background: #f8fafc !important;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, .04) !important;
+    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease !important;
+}
+
+.users-management-page.statistics-import-differences-page
+    .users-table-card
+    .import-differences-panel-navigation > .import-differences-controls
+    .users-page-size-button:hover {
+    border-color: #d5dde7 !important;
+    background: #eef2f7 !important;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, .05) !important;
+}
+
+.users-management-page.statistics-import-differences-page
+    .users-table-card
+    .import-differences-panel-navigation > .import-differences-controls
+    .users-page-size-button:active,
+.users-management-page.statistics-import-differences-page
+    .users-table-card
+    .import-differences-panel-navigation > .import-differences-controls
+    .users-page-size-button:focus-visible,
+.users-management-page.statistics-import-differences-page
+    .users-table-card
+    .import-differences-panel-navigation > .import-differences-controls
+    .users-page-size-button[aria-expanded="true"] {
+    border-color: #dbe2ea !important;
+    outline: none !important;
+    background: #f8fafc !important;
+    box-shadow: 0 0 0 5px rgba(241, 245, 249, .98) !important;
+}
+
+.users-management-page.statistics-import-differences-page
+    .users-table-card
+    .import-differences-panel-navigation > .import-differences-controls
+    .users-page-size-button:is(:focus-visible, [aria-expanded="true"]):hover {
+    border-color: #d5dde7 !important;
+    background: #eef2f7 !important;
 }
 
 /* Keep the shared page-size control on the system accent even though this

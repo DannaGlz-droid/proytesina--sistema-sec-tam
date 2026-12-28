@@ -36,6 +36,8 @@ it('renders failed import catalogs with presentation labels', function (): void 
     expect($html)
         ->toContain('Revise, corrija o descarte los registros del archivo')
         ->toContain('class="failed-imports-file-name-inline">Prueba.xlsx</strong>')
+        ->toContain('No quedan registros pendientes')
+        ->not->toContain('No quedan registros por revisar')
         ->not->toContain('failed-imports-pending-count')
         ->not->toContain('failed-imports-pending-context')
         ->not->toContain('failed-imports-file-context')

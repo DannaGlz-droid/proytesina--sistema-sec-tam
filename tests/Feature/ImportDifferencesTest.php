@@ -700,11 +700,26 @@ it('refuses to overwrite a record that changed after the import', function (): v
 it('exposes pending and resolved difference counts in import history', function (): void {
     $scenario = importDifferenceScenario();
 
+    foreach (['pending', 'corrected', 'imported', 'discarded'] as $index => $status) {
+        DB::table('failed_import_records')->insert([
+            'import_id' => $scenario['importId'],
+            'original_row_data' => json_encode(['folio' => 'TEST-' . $index]),
+            'error_message' => 'Dato inválido.',
+            'status' => $status,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
     $response = $this->actingAs($scenario['administrator'])
         ->getJson(route('statistic.import-history'))
         ->assertOk();
 
     $import = collect($response->json('data.data'))->firstWhere('id', $scenario['importId']);
     expect((int) $import['pending_differences'])->toBe(1)
-        ->and((int) $import['resolved_differences'])->toBe(0);
+        ->and((int) $import['resolved_differences'])->toBe(0)
+        ->and((int) $import['pending_failed_records'])->toBe(1)
+        ->and((int) $import['corrected_failed_records'])->toBe(1)
+        ->and((int) $import['imported_failed_records'])->toBe(1)
+        ->and((int) $import['discarded_failed_records'])->toBe(1);
 });

@@ -41,15 +41,18 @@
                         <div class="users-table-skeleton failed-imports-skeleton-alert">
                             <div></div>
                         </div>
+                        <div class="users-table-skeleton failed-imports-skeleton-heading"><div></div></div>
                         <div class="users-table-skeleton failed-imports-skeleton-fields failed-imports-skeleton-fields--three">
                             <div></div><div></div><div></div>
                             <div></div><div></div><div></div>
                         </div>
+                        <div class="users-table-skeleton failed-imports-skeleton-heading"><div></div></div>
                         <div class="users-table-skeleton failed-imports-skeleton-fields failed-imports-skeleton-fields--two failed-imports-skeleton-location">
                             <div></div><div></div>
                             <div></div><div></div>
                             <div></div>
                         </div>
+                        <div class="users-table-skeleton failed-imports-skeleton-heading"><div></div></div>
                         <div class="users-table-skeleton failed-imports-skeleton-fields failed-imports-skeleton-fields--two failed-imports-skeleton-summary">
                             <div></div><div></div>
                         </div>
@@ -68,7 +71,7 @@
                 <!-- Empty State (shown when no records) -->
                 <div id="empty-state" class="users-table-state users-table-state--empty col-span-full" role="status">
                     <i class="fas fa-check" aria-hidden="true"></i>
-                    <strong>No quedan registros por revisar</strong>
+                    <strong>No quedan registros pendientes</strong>
                     <span>Todos los registros fallidos de esta importación ya fueron atendidos.</span>
                 </div>
             </div>
@@ -704,7 +707,7 @@ document.addEventListener('DOMContentLoaded', function() {
         return `
             <div id="empty-state" class="users-table-state users-table-state--empty col-span-full" role="status">
                 <i class="fas fa-check" aria-hidden="true"></i>
-                <strong>No quedan registros por revisar</strong>
+                <strong>No quedan registros pendientes</strong>
                 <span>Todos los registros fallidos de esta importación ya fueron atendidos.</span>
             </div>
         `;

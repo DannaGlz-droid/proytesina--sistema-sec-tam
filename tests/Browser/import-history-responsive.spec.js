@@ -184,10 +184,13 @@ test('el historial conserva sus controles y resume los resultados reales', async
     );
     await expect(page.getByRole('columnheader', { name: 'Resultado', exact: true })).toBeVisible();
     await expect(page.locator('#imports-tbody .imports-table-row').nth(1)).toHaveClass(/has-corrections/);
-    await expect(page.locator('#imports-tbody .imports-status').nth(1)).toContainText('Completado');
+    await expect(page.locator('#imports-tbody .imports-status').nth(1)).toContainText('Requiere atención');
     await expect(page.locator('#imports-tbody .imports-status').nth(1)).toHaveClass(/status-completed/);
-    await expect(page.locator('#imports-tbody .imports-status-note').first()).toHaveText('Requiere corrección');
-    await expect(page.locator('.imports-status-note')).toHaveCount(1);
+    await expect(page.locator('#imports-tbody .imports-status').nth(1)).toHaveClass(/status-needs-attention/);
+    await expect(page.locator('#imports-tbody .imports-status-dot').nth(1)).toHaveCSS('background-color', 'rgb(180, 35, 77)');
+    await expect(page.locator('#imports-tbody .imports-status-dot').first()).toHaveCSS('background-color', 'rgb(16, 185, 129)');
+    await expect(page.locator('#imports-tbody .imports-status').first()).toContainText('Sin pendientes');
+    await expect(page.locator('.imports-status-note')).toHaveCount(0);
 
     const correctionsFilter = page.locator('[data-import-overview-filter="corrections"]');
     const differencesFilter = page.locator('[data-import-overview-filter="differences"]');
@@ -233,7 +236,7 @@ test('el historial conserva sus controles y resume los resultados reales', async
     await expect(reversedRow).not.toHaveClass(/has-corrections|has-differences/);
     await expect(reversedRow.locator('.row-check-import')).toBeEnabled();
     await expect(reversedRow.locator('[data-reverse-import]')).toHaveCount(0);
-    await expect(reversedRow.getByText('Revisar y corregir')).toHaveCount(0);
+    await expect(reversedRow.getByText('Corregir registros')).toHaveCount(0);
     await expect(reversedRow.locator('[data-delete-import]')).toBeEnabled();
     await expect(reversedRow.locator('.imports-status-note')).toHaveText('Datos retirados');
     await reversedRow.locator('[data-import-menu-toggle]').click();
@@ -248,6 +251,10 @@ test('el historial conserva sus controles y resume los resultados reales', async
     await expect(page.locator('#imports-tbody .row-check-import:checked')).toHaveCount(2);
     await expect(page.locator('#bulk-selected-count-imports')).toHaveText('2 seleccionadas');
     await expect(page.locator('#bulk-delete-imports')).toContainText('Eliminar del historial');
+    await expect(reversedRow.locator('td').first()).toHaveCSS('background-color', 'rgb(253, 242, 245)');
+    await expect(reversedRow.locator('td').first()).toHaveCSS('box-shadow', /rgb\(117, 11, 53\)/);
+    await reversedRow.hover();
+    await expect(reversedRow.locator('td').first()).toHaveCSS('background-color', 'rgb(250, 232, 238)');
 
     await page.getByRole('tab', { name: /Fallidas 1/ }).click();
     await expect(page.locator('#bulk-selection-bar-imports')).toHaveClass(/hidden/);
@@ -262,6 +269,10 @@ test('el historial conserva sus controles y resume los resultados reales', async
     await expect(failedRow.locator('.imports-result-empty--failed strong, .imports-result-empty--failed small')).toHaveCount(0);
     await expect(failedRow.locator('.imports-status')).toContainText('Fallido');
     await expect(failedRow.locator('.imports-status-note')).toHaveCount(0);
+    await failedRow.locator('.row-check-import').check();
+    await page.getByRole('tab', { name: /Fallidas 1/ }).hover();
+    await expect(failedRow.locator('td').first()).toHaveCSS('background-color', 'rgb(253, 242, 245)');
+    await expect(failedRow.locator('td').first()).toHaveCSS('box-shadow', /rgb\(117, 11, 53\)/);
     await failedRow.locator('[data-import-menu-toggle]').click();
     const failedContinuationHref = await page.getByRole('menuitem', { name: 'Importar corrección' }).getAttribute('href');
     const failedContinuationUrl = new URL(failedContinuationHref, 'http://localhost');
@@ -279,9 +290,63 @@ test('el historial conserva sus controles y resume los resultados reales', async
     await expect(dateHeader).toHaveAttribute('aria-sort', 'none');
 });
 
+test('separa el estado de la carga de la atención pendiente', async ({ page }) => {
+    const dataset = [
+        {
+            ...imports[0],
+            id: 11,
+            original_name: 'solo_correcciones.xlsx',
+            rows_failed: 2,
+            created_at: '2026-11-06T16:33:00-06:00',
+        },
+        {
+            ...imports[0],
+            id: 12,
+            original_name: 'solo_revision.xlsx',
+            rows_changed_existing: 3,
+            pending_differences: 3,
+            created_at: '2026-11-06T16:32:00-06:00',
+        },
+        {
+            ...imports[0],
+            id: 13,
+            original_name: 'correccion_y_revision.xlsx',
+            rows_failed: 2,
+            rows_changed_existing: 3,
+            pending_differences: 3,
+            created_at: '2026-11-06T16:31:00-06:00',
+        },
+    ];
+
+    await openImportHistory(page, { width: 1440, height: 900 }, dataset);
+
+    const correctionRow = page.locator('.imports-table-row').filter({ hasText: 'solo_correcciones.xlsx' });
+    const reviewRow = page.locator('.imports-table-row').filter({ hasText: 'solo_revision.xlsx' });
+    const attentionRow = page.locator('.imports-table-row').filter({ hasText: 'correccion_y_revision.xlsx' });
+
+    await expect(correctionRow.locator('.imports-status')).toContainText('Requiere corrección');
+    await expect(reviewRow.locator('.imports-status')).toContainText('Requiere revisión');
+    await expect(attentionRow.locator('.imports-status')).toContainText('Requiere atención');
+    await expect(correctionRow.locator('.imports-status')).toHaveClass(/status-needs-correction/);
+    await expect(reviewRow.locator('.imports-status')).toHaveClass(/status-needs-review/);
+    await expect(attentionRow.locator('.imports-status')).toHaveClass(/status-needs-attention/);
+    await expect(correctionRow.locator('.imports-status-note')).toHaveCount(0);
+    await expect(reviewRow.locator('.imports-status-note')).toHaveCount(0);
+    await expect(attentionRow.locator('.imports-status-note')).toHaveCount(0);
+});
+
 test('el resumen presenta un estado calmado cuando no hay pendientes', async ({ page }) => {
     const dataset = imports.map(item => item.id === 2
-        ? { ...item, rows_failed: 0, pending_differences: 0, resolved_differences: 4 }
+        ? {
+            ...item,
+            rows_imported: 6,
+            rows_failed: 0,
+            rows_changed_existing: 2,
+            pending_differences: 0,
+            resolved_differences: 2,
+            imported_failed_records: 3,
+            discarded_failed_records: 1,
+        }
         : item);
 
     await openImportHistory(page, { width: 1440, height: 900 }, dataset);
@@ -291,6 +356,49 @@ test('el resumen presenta un estado calmado cuando no hay pendientes', async ({ 
     await expect(page.locator('[data-import-overview-filter="corrections"]')).toBeDisabled();
     await expect(page.locator('[data-import-overview-filter="differences"]')).toBeDisabled();
     await expect(page.locator('#imports-overview')).toContainText('Todo al día');
+    const attendedRow = page.locator('.imports-table-row').filter({ hasText: 'meses_invalidos.xlsx' });
+    await expect(attendedRow.locator('.imports-result-attended')).toHaveText('6atendidos');
+    await expect(attendedRow.locator('.imports-result-added')).toHaveText('3agregados');
+    await expect(attendedRow.locator('.imports-result-unchanged')).toHaveText('1ya existente');
+    await expect(attendedRow.locator('.imports-result-list')).toHaveAttribute('aria-label', '6 atendidos, 3 agregados, 1 ya existente');
+    await expect(attendedRow.locator('.imports-result-attended')).toHaveAttribute(
+        'title',
+        '2 diferencias revisadas, 3 agregados, 3 corregidos e importados, 1 descartado, 1 ya existente',
+    );
+});
+
+test('distingue los resultados pendientes de los que ya fueron atendidos', async ({ page }) => {
+    const dataset = [{
+        ...imports[1],
+        id: 20,
+        original_name: 'seguimiento_mixto.xlsx',
+        rows_total: 11,
+        rows_imported: 4,
+        rows_failed: 2,
+        rows_skipped_duplicates: 1,
+        rows_changed_existing: 3,
+        pending_differences: 1,
+        resolved_differences: 2,
+        pending_failed_records: 1,
+        corrected_failed_records: 1,
+        imported_failed_records: 2,
+        discarded_failed_records: 1,
+    }];
+
+    await openImportHistory(page, { width: 1440, height: 900 }, dataset);
+
+    const result = page.locator('.imports-result-list');
+    await expect(result).toHaveAttribute(
+        'aria-label',
+        '2 por corregir, 1 por revisar, 2 agregados, 1 ya existente',
+    );
+    await expect(result.locator('.imports-result-correction')).toHaveCount(1);
+    await expect(result.locator('.imports-result-ready')).toHaveCount(0);
+    await expect(result.locator('.imports-result-different')).toHaveCount(1);
+    await expect(result.locator('.imports-result-added')).toHaveText('2agregados');
+    await expect(result.locator('.imports-result-unchanged')).toHaveText('1ya existente');
+    await expect(result.locator('.imports-result-reviewed')).toHaveCount(0);
+    await expect(result.locator('.imports-result-final')).toHaveCount(0);
 });
 
 test('los filtros cambian su contenido y su regla con cada pestaña', async ({ page }) => {
@@ -377,7 +485,7 @@ test('la reversión explica el alcance y bloquea importaciones anteriores', asyn
     await expect(page.getByText('Revertir primero')).toHaveCount(0);
 
     await rows.nth(1).locator('[data-import-menu-toggle]').click();
-    const blockedReverseAction = page.getByRole('menuitem', { name: /Revertir, bloqueado/ });
+    const blockedReverseAction = page.getByRole('menuitem', { name: /Revertir importación, bloqueada/ });
     await expect(blockedReverseAction).toBeVisible();
     await expect(blockedReverseAction.locator('i')).toHaveClass(/fa-lock/);
     await blockedReverseAction.click();
@@ -389,7 +497,7 @@ test('la reversión explica el alcance y bloquea importaciones anteriores', asyn
     await page.locator('#report-confirm-accept').click();
 
     await rows.first().locator('[data-import-menu-toggle]').click();
-    await page.getByRole('menuitem', { name: 'Revertir' }).click();
+    await page.getByRole('menuitem', { name: 'Revertir importación' }).click();
     await expect(page.locator('#report-confirm-title')).toHaveText('Revertir importación');
     await expect(page.locator('#report-confirm-question')).toContainText('ACCIDENTES 2024 AL 16 DE DIC 2024.xlsx');
     await expect(page.locator('#report-confirm-description')).toContainText('724 registros agregados');
@@ -415,4 +523,15 @@ test('el historial convierte las filas en tarjetas sin desbordamiento horizontal
         scrollWidth: element.scrollWidth,
     }));
     expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth + 1);
+});
+
+test('las tarjetas seleccionadas del historial usan el color guinda en móvil', async ({ page }) => {
+    await openImportHistory(page, { width: 390, height: 844 });
+    await page.getByRole('tab', { name: /Revertidas 2/ }).click();
+
+    const selectedRow = page.locator('#imports-tbody .imports-table-row').first();
+    await selectedRow.locator('.row-check-import').check();
+    await expect(selectedRow).toHaveCSS('background-color', 'rgb(253, 242, 245)');
+    await expect(selectedRow).toHaveCSS('border-top-color', 'rgb(117, 11, 53)');
+    await expect(selectedRow).toHaveCSS('box-shadow', /rgb\(117, 11, 53\)/);
 });
