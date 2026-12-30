@@ -10,6 +10,7 @@ class FailedImportRecord extends Model
 
     protected $fillable = [
         'import_id',
+        'death_id',
         'original_row_data',
         'error_message',
         'error_details',

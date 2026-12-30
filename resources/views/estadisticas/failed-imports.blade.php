@@ -1,26 +1,50 @@
 @extends('layouts.principal')
 @section('title', 'Registros fallidos de la importación')
 @section('content')
+    @php
+        $showAttended = $showAttended ?? false;
+        $pendingCount = $pendingCount ?? 0;
+        $attendedCounts = $attendedCounts ?? ['imported' => 0, 'discarded' => 0];
+        $attendedTotal = $attendedCounts['imported'] + $attendedCounts['discarded'];
+        $attendedQuery = ['importId' => $importId, 'estado' => 'atendidos'];
+        if ($showAttended && $search !== '') $attendedQuery['search'] = $search;
+        if ($showAttended && $perPage !== 4) $attendedQuery['per_page'] = $perPage;
+        $attendedQueryWithoutSearch = $attendedQuery;
+        unset($attendedQueryWithoutSearch['search']);
+        if ($showAttended && $type !== 'todos') $attendedQueryWithoutSearch['tipo'] = $type;
+    @endphp
 
     @include('components.header-admin')
     @include('components.nav-estadisticas')
 
     <main class="users-management-page statistics-failed-imports-page px-4 sm:px-6 lg:px-10 pt-5 lg:pt-7 pb-8 lg:pb-10">
         <div id="failed-imports-announcer" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
-        <x-ui.page-header class="users-management-header statistics-failed-imports-header" title="Registros fallidos de la importación" description="Revise, corrija o descarte los registros que no pudieron importarse.">
+        <x-ui.page-header class="users-management-header statistics-failed-imports-header" title="Registros fallidos de la importación" description="Consulte y atienda los registros que no pudieron importarse.">
             <x-slot:subtitle>
-                Revise, corrija o descarte los registros del archivo <strong class="failed-imports-file-name-inline">{{ $importFileName }}</strong> que no pudieron importarse.
+                @if ($showAttended)
+                    Consulte los registros corregidos e importados o descartados del archivo <strong class="failed-imports-file-name-inline">{{ $importFileName }}</strong>.
+                @else
+                    Revise, corrija o descarte los registros del archivo <strong class="failed-imports-file-name-inline">{{ $importFileName }}</strong> que no pudieron importarse.
+                @endif
             </x-slot:subtitle>
             <x-slot:actions><a href="{{ route('statistic.import-history-view') }}" class="users-page-create-btn" data-history-back="true" data-history-back-scope="imports"><i class="fas fa-arrow-left" aria-hidden="true"></i>Volver al historial</a></x-slot:actions>
         </x-ui.page-header>
 
-        <x-ui.data-table.panel class="users-table-card failed-imports-card" label="Registros fallidos de la importación">
-            <x-ui.data-table.toolbar class="failed-imports-controls">
+        <x-ui.data-table.panel class="users-table-card failed-imports-card {{ $showAttended ? 'failed-imports-attended' : '' }}" label="Registros fallidos de la importación">
+            <div class="failed-imports-panel-navigation">
+                <nav class="failed-imports-status-tabs" aria-label="Estado de los registros fallidos">
+                    <a href="{{ route('statistic.failed-imports-view', ['importId' => $importId]) }}" @if (!$showAttended) aria-current="page" @endif>Pendientes <span id="failed-imports-open-count">{{ $pendingCount }}</span></a>
+                    <a href="{{ route('statistic.failed-imports-view', ['importId' => $importId, 'estado' => 'atendidos']) }}" @if ($showAttended) aria-current="page" @endif>Atendidos <span id="failed-imports-attended-count">{{ $attendedTotal }}</span></a>
+                </nav>
+
+                <x-ui.data-table.toolbar class="failed-imports-controls">
                 <x-ui.data-table.search
                     id="search-failed-imports"
                     clear-id="clear-failed-imports-search"
                     placeholder="Buscar por folio, nombre o error…"
                     label="Buscar por folio, nombre o error"
+                    :value="$showAttended ? $search : null"
+                    :clear-visible="$showAttended && $search !== ''"
                 />
 
                 <x-ui.data-table.page-size
@@ -29,9 +53,194 @@
                     label-id="per-page-failed-imports-label"
                     menu-id="per-page-failed-imports-menu"
                     :options="[4, 6, 10]"
-                    :selected="4"
+                    :selected="$showAttended ? $perPage : 4"
                 />
-            </x-ui.data-table.toolbar>
+                </x-ui.data-table.toolbar>
+            </div>
+
+        @if ($showAttended)
+            <div class="import-attended-type-row">
+                <span class="import-attended-type-label">Resultado:</span>
+                <nav class="import-attended-type-options" aria-label="Filtrar registros atendidos">
+                    <a class="ui-button ui-button--secondary" href="{{ route('statistic.failed-imports-view', $attendedQuery) }}" @if ($type === 'todos') aria-current="page" @endif><i class="far fa-rectangle-list" aria-hidden="true"></i>Todos <span>{{ $attendedTotal }}</span></a>
+                    <a class="ui-button ui-button--secondary" href="{{ route('statistic.failed-imports-view', array_merge($attendedQuery, ['tipo' => 'importados'])) }}" @if ($type === 'importados') aria-current="page" @endif><i class="far fa-file-lines" aria-hidden="true"></i>Importados <span>{{ $attendedCounts['imported'] }}</span></a>
+                    <a class="ui-button ui-button--secondary" href="{{ route('statistic.failed-imports-view', array_merge($attendedQuery, ['tipo' => 'descartados'])) }}" @if ($type === 'descartados') aria-current="page" @endif><i class="fas fa-ban" aria-hidden="true"></i>Descartados <span>{{ $attendedCounts['discarded'] }}</span></a>
+                </nav>
+            </div>
+            <section class="import-attended-content" aria-label="Registros corregidos o descartados">
+                @if ($rows->isEmpty())
+                    <div class="users-table-state users-table-state--empty" role="status">
+                        <i class="fas fa-clock-rotate-left" aria-hidden="true"></i>
+                        <strong>{{ $search !== '' ? 'No se encontraron registros' : ($attendedTotal === 0 ? 'Todavía no hay registros atendidos' : 'No hay registros de este tipo') }}</strong>
+                        <span>{{ $search !== '' ? 'Pruebe con otro folio, nombre o error.' : ($attendedTotal === 0 ? 'Los registros importados o descartados aparecerán aquí.' : 'Pruebe con otro filtro.') }}</span>
+                        @if ($search !== '')
+                            <a class="users-table-state-action" href="{{ route('statistic.failed-imports-view', $attendedQueryWithoutSearch) }}">Limpiar búsqueda</a>
+                        @elseif ($pendingCount > 0)
+                            <a class="users-table-state-action" href="{{ route('statistic.failed-imports-view', ['importId' => $importId]) }}">Ver pendientes</a>
+                        @elseif ($attendedTotal > 0)
+                            <a class="users-table-state-action" href="{{ route('statistic.failed-imports-view', ['importId' => $importId, 'estado' => 'atendidos']) }}">Ver todos los atendidos</a>
+                        @endif
+                    </div>
+                @else
+                    <ul class="import-attended-list">
+                        @foreach ($rows as $row)
+                            <li>
+                                @if ($row['record']->status === 'imported')
+                                    <article class="import-attended-record import-attended-record--imported">
+                                        <div class="import-attended-record-header">
+                                            <span class="import-attended-record-person">
+                                                <i class="far fa-user" aria-hidden="true"></i>
+                                                <span>
+                                                    <strong>{{ $row['name'] ?: 'Nombre no disponible' }}</strong>
+                                                    <small class="import-attended-folio">Folio {{ $row['folio'] ?: 'no disponible' }}</small>
+                                                </span>
+                                            </span>
+                                            <span class="import-attended-record-meta import-attended-imported-meta">
+                                                <span class="import-attended-record-status is-imported">Corregido e importado</span>
+                                                @if ($row['death'])
+                                                    <a href="{{ route('statistic.edit', ['death' => $row['death']->id]) }}" class="ui-button ui-button--secondary">Abrir defunción <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+                                                @else
+                                                    <span class="import-attended-unavailable">La defunción ya no está disponible en Datos.</span>
+                                                @endif
+                                            </span>
+                                        </div>
+                                    </article>
+                                @else
+                                    <article class="import-attended-record import-attended-record--discarded">
+                                        <div class="import-attended-record-header">
+                                            <span class="import-attended-record-person">
+                                                <i class="far fa-user" aria-hidden="true"></i>
+                                                <span>
+                                                    <strong>{{ $row['name'] ?: 'Nombre no disponible' }}</strong>
+                                                    <small class="import-attended-folio">Folio {{ $row['folio'] ?: 'no disponible' }}</small>
+                                                </span>
+                                            </span>
+                                            <span class="import-attended-record-meta">
+                                                <span class="import-attended-record-status is-discarded">Descartado</span>
+                                                <button type="button" class="ui-button ui-button--secondary import-attended-data-button" data-attended-dialog="import-attended-data-{{ $row['record']->id }}" aria-haspopup="dialog" aria-label="Ver detalles del descarte del folio {{ $row['folio'] ?: 'no disponible' }}">Ver detalles</button>
+                                            </span>
+                                        </div>
+                                    </article>
+                                    <x-ui.dialog
+                                            id="import-attended-data-{{ $row['record']->id }}"
+                                            size="lg"
+                                            labelledby="import-attended-data-title-{{ $row['record']->id }}"
+                                            class="import-attended-data-dialog"
+                                            panel-class="import-attended-data-dialog-panel"
+                                            :overlay-attributes="['data-attended-dialog-close' => '']"
+                                        >
+                                            <header class="ui-dialog__header">
+                                                <div class="ui-dialog__heading">
+                                                    <div class="ui-dialog__title-row">
+                                                        <i class="far fa-file-lines" aria-hidden="true"></i>
+                                                        <h2 id="import-attended-data-title-{{ $row['record']->id }}" class="ui-dialog__title">Detalles del descarte</h2>
+                                                    </div>
+                                                    <p class="ui-dialog__description">{{ $row['name'] ?: 'Nombre no disponible' }} · Folio {{ $row['folio'] ?: 'no disponible' }}</p>
+                                                </div>
+                                                <button type="button" class="ui-dialog__close" data-attended-dialog-close aria-label="Cerrar datos del registro"><i class="fas fa-times" aria-hidden="true"></i></button>
+                                            </header>
+                                            <div class="ui-dialog__body">
+                                                <p class="import-attended-dialog-date">Atendido el <time datetime="{{ $row['record']->updated_at?->format('c') }}">{{ $row['record']->updated_at?->format('d/m/Y H:i') ?: 'fecha no disponible' }}</time></p>
+                                                @if ($row['record']->error_message)
+                                                    <section class="import-attended-dialog-reason" aria-label="Motivo del fallo">
+                                                        <h3>Motivo del fallo</h3>
+                                                        <p>{{ $row['record']->error_message }}</p>
+                                                    </section>
+                                                @endif
+                                                @if ($row['details'] !== [])
+                                                    <section class="import-attended-dialog-data">
+                                                        <h3>Datos al descartarlo</h3>
+                                                        <div class="import-attended-groups">
+                                                            @foreach ($row['details'] as $group)
+                                                                <section class="import-attended-group">
+                                                                    <h4>{{ $group['label'] }}</h4>
+                                                                    <dl class="import-attended-fields">
+                                                                        @foreach ($group['fields'] as $field)
+                                                                            <div class="import-attended-field"><dt>{{ $field['label'] }}</dt><dd>{{ $field['value'] }}</dd></div>
+                                                                        @endforeach
+                                                                    </dl>
+                                                                </section>
+                                                            @endforeach
+                                                        </div>
+                                                    </section>
+                                                @endif
+                                                @if ($row['originalGroups'] !== [] || $row['originalMeta'] !== [])
+                                                    <details class="import-attended-original-data">
+                                                        <summary>Ver datos originales del archivo <i class="fas fa-chevron-down" aria-hidden="true"></i></summary>
+                                                        <p>Valores de la fila al importar el archivo, antes de cualquier corrección.</p>
+                                                        @if ($row['originalMeta'] !== [])
+                                                            <dl class="import-attended-original-meta">
+                                                                @foreach ($row['originalMeta'] as $field)
+                                                                    <div><dt>{{ $field['label'] }}</dt><dd>{{ $field['value'] }}</dd></div>
+                                                                @endforeach
+                                                            </dl>
+                                                        @endif
+                                                        @foreach ($row['originalGroups'] as $group)
+                                                            <section class="import-attended-original-group">
+                                                                <h4>{{ $group['label'] }}</h4>
+                                                                <dl class="import-attended-original-fields">
+                                                                    @foreach ($group['fields'] as $field)
+                                                                        <div class="import-attended-field"><dt>{{ $field['label'] }}</dt><dd>{{ $field['value'] }}</dd></div>
+                                                                    @endforeach
+                                                                </dl>
+                                                            </section>
+                                                            @endforeach
+                                                    </details>
+                                                @endif
+                                            </div>
+                                    </x-ui.dialog>
+                                @endif
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
+            </section>
+            <x-ui.data-table.footer
+                class="users-table-footer failed-imports-footer import-attended-footer"
+                info-id="dt-info"
+                pagination-id="dt-pagination"
+                :from="$records->firstItem()"
+                :to="$records->lastItem()"
+                :filtered-total="$records->total()"
+                :overall-total="$attendedTotal"
+            >
+                <div class="fb-pagination">
+                    @if ($records->onFirstPage())
+                        <span class="fb-page-btn fb-page-first fb-page-disabled">Anterior</span>
+                    @else
+                        <a class="fb-page-btn fb-page-first" href="{{ $records->previousPageUrl() }}">Anterior</a>
+                    @endif
+
+                    @if ($records->total() > 0)
+                        @php
+                            $firstVisiblePage = max(1, $records->currentPage() - 2);
+                            $lastVisiblePage = min($records->lastPage(), $records->currentPage() + 2);
+                        @endphp
+                        @if ($firstVisiblePage > 1)
+                            <a class="fb-page-btn fb-page-num" href="{{ $records->url(1) }}">1</a>
+                            @if ($firstVisiblePage > 2)<span class="fb-page-btn fb-page-num fb-page-ellipsis">...</span>@endif
+                        @endif
+                        @for ($page = $firstVisiblePage; $page <= $lastVisiblePage; $page++)
+                            @if ($page === $records->currentPage())
+                                <span class="fb-page-btn fb-page-num fb-page-active" aria-current="page">{{ $page }}</span>
+                            @else
+                                <a class="fb-page-btn fb-page-num" href="{{ $records->url($page) }}">{{ $page }}</a>
+                            @endif
+                        @endfor
+                        @if ($lastVisiblePage < $records->lastPage())
+                            @if ($lastVisiblePage < $records->lastPage() - 1)<span class="fb-page-btn fb-page-num fb-page-ellipsis">...</span>@endif
+                            <a class="fb-page-btn fb-page-num" href="{{ $records->url($records->lastPage()) }}">{{ $records->lastPage() }}</a>
+                        @endif
+                    @endif
+
+                    @if ($records->hasMorePages())
+                        <a class="fb-page-btn fb-page-last" href="{{ $records->nextPageUrl() }}">Siguiente</a>
+                    @else
+                        <span class="fb-page-btn fb-page-last fb-page-disabled">Siguiente</span>
+                    @endif
+                </div>
+            </x-ui.data-table.footer>
+        @else
         <!-- Loading State -->
         <div id="loading-state" class="failed-imports-state" role="status" aria-label="Cargando registros fallidos">
             <span class="sr-only">Cargando registros fallidos</span>
@@ -72,7 +281,12 @@
                 <div id="empty-state" class="users-table-state users-table-state--empty col-span-full" role="status">
                     <i class="fas fa-check" aria-hidden="true"></i>
                     <strong>No quedan registros pendientes</strong>
-                    <span>Todos los registros fallidos de esta importación ya fueron atendidos.</span>
+                    @if ($attendedTotal > 0)
+                        <span>{{ $attendedCounts['imported'] }} {{ $attendedCounts['imported'] === 1 ? 'importado' : 'importados' }} · {{ $attendedCounts['discarded'] }} {{ $attendedCounts['discarded'] === 1 ? 'descartado' : 'descartados' }}.</span>
+                        <a class="users-table-state-action" href="{{ route('statistic.failed-imports-view', ['importId' => $importId, 'estado' => 'atendidos']) }}">Ver atendidos</a>
+                    @else
+                        <span>No hay registros fallidos por corregir en esta importación.</span>
+                    @endif
                 </div>
             </div>
 
@@ -83,8 +297,10 @@
             pagination-id="dt-pagination"
             initial-text="Preparando registros"
         />
+        @endif
         </x-ui.data-table.panel>
 
+        @unless ($showAttended)
         <script>
             (() => {
                 const importId = @json($importId);
@@ -204,10 +420,144 @@
                 }
             })();
         </script>
+        @endunless
     </main>
+
+    @if ($showAttended)
+        <script>
+            document.addEventListener('DOMContentLoaded', () => {
+                let activeDataDialog = null;
+                let dialogTrigger = null;
+                let closeTimer = null;
+
+                const closeDataDialog = () => {
+                    if (!activeDataDialog) return;
+                    const dialog = activeDataDialog;
+                    const trigger = dialogTrigger;
+                    activeDataDialog = null;
+                    dialogTrigger = null;
+                    dialog.querySelectorAll('.import-attended-original-data[open]').forEach(section => { section.open = false; });
+                    dialog.classList.remove('is-open');
+                    dialog.classList.add('is-closing');
+                    window.clearTimeout(closeTimer);
+                    closeTimer = window.setTimeout(() => {
+                        dialog.classList.remove('is-closing');
+                        dialog.classList.add('hidden');
+                        dialog.setAttribute('aria-hidden', 'true');
+                        trigger?.focus();
+                    }, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 130);
+                };
+
+                document.addEventListener('click', event => {
+                    const trigger = event.target.closest('[data-attended-dialog]');
+                    if (trigger) {
+                        const dialog = document.getElementById(trigger.dataset.attendedDialog);
+                        if (!dialog) return;
+                        window.clearTimeout(closeTimer);
+                        activeDataDialog = dialog;
+                        dialogTrigger = trigger;
+                        dialog.classList.remove('hidden', 'is-closing');
+                        dialog.setAttribute('aria-hidden', 'false');
+                        window.requestAnimationFrame(() => {
+                            dialog.classList.add('is-open');
+                            dialog.querySelector('[data-attended-dialog-close]:not(.ui-dialog__overlay)')?.focus();
+                        });
+                        return;
+                    }
+                    if (activeDataDialog && event.target.closest('[data-attended-dialog-close]')?.closest('.import-attended-data-dialog') === activeDataDialog) {
+                        closeDataDialog();
+                    }
+                });
+
+                document.addEventListener('keydown', event => {
+                    if (!activeDataDialog) return;
+                    if (event.key === 'Escape') {
+                        event.preventDefault();
+                        closeDataDialog();
+                    } else if (event.key === 'Tab') {
+                        const focusables = Array.from(activeDataDialog.querySelectorAll('button:not([disabled]), a[href], summary, [tabindex]:not([tabindex="-1"])'));
+                        if (!focusables.length) return;
+                        const first = focusables[0];
+                        const last = focusables[focusables.length - 1];
+                        if (event.shiftKey && document.activeElement === first) {
+                            event.preventDefault();
+                            last.focus();
+                        } else if (!event.shiftKey && document.activeElement === last) {
+                            event.preventDefault();
+                            first.focus();
+                        }
+                    }
+                });
+
+                const search = document.getElementById('search-failed-imports');
+                const clearSearch = document.getElementById('clear-failed-imports-search');
+                const pageSize = document.getElementById('per-page-failed-imports');
+                const pageButton = document.getElementById('per-page-failed-imports-button');
+                const pageMenu = document.getElementById('per-page-failed-imports-menu');
+                if (!search || !pageSize || !pageButton || !pageMenu) return;
+
+                const navigate = changes => {
+                    const url = new URL(window.location.href);
+                    for (const [key, value] of Object.entries(changes)) {
+                        if (value) url.searchParams.set(key, value);
+                        else url.searchParams.delete(key);
+                    }
+                    url.searchParams.delete('page');
+                    if (url.href !== window.location.href) window.location.assign(url.href);
+                };
+
+                let searchTimer;
+                search.addEventListener('input', () => {
+                    clearSearch?.classList.toggle('hidden', !search.value);
+                    window.clearTimeout(searchTimer);
+                    searchTimer = window.setTimeout(() => navigate({ search: search.value.trim() }), 350);
+                });
+                search.addEventListener('keydown', event => {
+                    if (event.key !== 'Enter') return;
+                    event.preventDefault();
+                    window.clearTimeout(searchTimer);
+                    navigate({ search: search.value.trim() });
+                });
+                clearSearch?.addEventListener('click', () => {
+                    window.clearTimeout(searchTimer);
+                    navigate({ search: '' });
+                });
+
+                const closePageMenu = () => {
+                    pageMenu.classList.add('hidden');
+                    pageButton.setAttribute('aria-expanded', 'false');
+                };
+                pageButton.addEventListener('click', () => {
+                    const opening = pageMenu.classList.contains('hidden');
+                    pageMenu.classList.toggle('hidden', !opening);
+                    pageButton.setAttribute('aria-expanded', String(opening));
+                });
+                pageMenu.querySelectorAll('[data-value]').forEach(option => {
+                    option.addEventListener('click', () => {
+                        pageSize.value = option.dataset.value;
+                        navigate({ per_page: pageSize.value === '4' ? '' : pageSize.value });
+                    });
+                });
+
+                document.addEventListener('click', event => {
+                    if (!pageButton.parentElement.contains(event.target)) closePageMenu();
+                });
+
+                document.addEventListener('keydown', event => {
+                    if (event.key !== 'Escape') return;
+                    if (!pageMenu.classList.contains('hidden')) {
+                        const focusWasInside = pageButton.parentElement.contains(document.activeElement);
+                        closePageMenu();
+                        if (focusWasInside) pageButton.focus();
+                    }
+                });
+            });
+        </script>
+    @endif
 
 @endsection
 
+@unless ($showAttended)
 <!-- Template for failed record card -->
 <template id="record-template">
     <article class="record-card" data-record-id="">
@@ -564,6 +914,8 @@ document.addEventListener('DOMContentLoaded', function() {
     let isInitialLoad = true;
     let failedImportsPerPage = initialFailedImportsViewState.perPage;
     let failedImportsSearch = initialFailedImportsViewState.search;
+    let failedImportsAttendedCounts = @json($attendedCounts);
+    const failedImportsAttendedUrl = @json(route('statistic.failed-imports-view', ['importId' => $importId, 'estado' => 'atendidos']));
     let failedImportsCurrentUrl = window.location.href;
     let restoringFailedImportsHistory = false;
     let failedImportsPaginationState = {
@@ -704,11 +1056,18 @@ document.addEventListener('DOMContentLoaded', function() {
             `;
         }
 
+        const imported = Number(failedImportsAttendedCounts.imported) || 0;
+        const discarded = Number(failedImportsAttendedCounts.discarded) || 0;
+        const attendedMessage = imported + discarded > 0
+            ? `<span>${imported} ${imported === 1 ? 'importado' : 'importados'} · ${discarded} ${discarded === 1 ? 'descartado' : 'descartados'}.</span>
+               <a class="users-table-state-action" href="${failedImportsAttendedUrl}">Ver atendidos</a>`
+            : '<span>No hay registros fallidos por corregir en esta importación.</span>';
+
         return `
             <div id="empty-state" class="users-table-state users-table-state--empty col-span-full" role="status">
                 <i class="fas fa-check" aria-hidden="true"></i>
                 <strong>No quedan registros pendientes</strong>
-                <span>Todos los registros fallidos de esta importación ya fueron atendidos.</span>
+                ${attendedMessage}
             </div>
         `;
     };
@@ -852,6 +1211,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (!data.ok) {
                     throw new Error(data.message || 'API returned error');
                 }
+
+                document.getElementById('failed-imports-open-count').textContent = String(data.total_pending ?? 0);
+                document.getElementById('failed-imports-attended-count').textContent = String(data.total_attended ?? 0);
+                if (data.attended_counts) failedImportsAttendedCounts = data.attended_counts;
                 
                 // Safely access nested data
                 if (!data.data) {
@@ -1552,7 +1915,7 @@ document.addEventListener('DOMContentLoaded', function() {
             });
     }
 
-    function removeRecordCardAndUpdateList(card) {
+    function removeRecordCardAndUpdateList(card, attendedKind) {
         card.style.transition = 'opacity 0.3s ease-out';
         card.style.opacity = '0';
 
@@ -1563,6 +1926,13 @@ document.addEventListener('DOMContentLoaded', function() {
             const visibleCount = recordsList?.querySelectorAll('.record-card').length || 0;
             const total = Math.max(0, failedImportsPaginationState.total - 1);
             const totalPending = Math.max(0, failedImportsPaginationState.total_pending - 1);
+            if (attendedKind === 'imported' || attendedKind === 'discarded') {
+                failedImportsAttendedCounts[attendedKind] = (Number(failedImportsAttendedCounts[attendedKind]) || 0) + 1;
+                document.getElementById('failed-imports-attended-count').textContent = String(
+                    (Number(failedImportsAttendedCounts.imported) || 0) + (Number(failedImportsAttendedCounts.discarded) || 0)
+                );
+            }
+            document.getElementById('failed-imports-open-count').textContent = String(totalPending);
             const lastPage = total > 0 ? Math.ceil(total / failedImportsPerPage) : 0;
 
             // Keep every remaining card node intact so in-progress edits survive
@@ -2078,7 +2448,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 window.invalidateFailedImportsViewSnapshot?.();
                 if (shouldRetry) {
                     cardWillBeRemoved = true;
-                    removeRecordCardAndUpdateList(card);
+                    removeRecordCardAndUpdateList(card, 'imported');
                     notifyFailedImport('Registro importado.', 'success');
                 } else {
                     finishRecordEditing(card, form);
@@ -2128,7 +2498,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 window.invalidateFailedImportsViewSnapshot?.();
                 cardWillBeRemoved = true;
                 notifyFailedImport('Registro descartado.', 'success');
-                removeRecordCardAndUpdateList(card);
+                removeRecordCardAndUpdateList(card, 'discarded');
             } else {
                 notifyFailedImport(data.message || 'No se pudo descartar el registro. Inténtalo nuevamente.', 'error');
             }
@@ -2295,3 +2665,4 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 </script>
 @endpush
+@endunless

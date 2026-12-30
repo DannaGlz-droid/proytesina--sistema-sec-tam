@@ -73,6 +73,35 @@ test.beforeAll(() => {
     });
 });
 
+test('abre directamente las diferencias resueltas desde Historial', async ({ page }) => {
+    await page.route(`**/api/estadisticas/importaciones/${importId}/diferencias?*`, async route => {
+        const status = new URL(route.request().url()).searchParams.get('status') || 'pending';
+        await route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify(status === 'resolved'
+                ? payload(resolvedRecord, status)
+                : payload(pendingRecord, status)),
+        });
+    });
+
+    await page.goto(`/estadisticas/importaciones/${importId}/diferencias?estado=resueltas`);
+    await expect(page.locator('[data-difference-status="resolved"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByText('Francisco Guzman Castro')).toBeVisible();
+    await expect(page.getByText('Volver al historial')).toBeVisible();
+});
+
+test('la pestaña Atendidos de Registros fallidos cabe en móvil', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/estadisticas/importaciones/${importId}/registros-fallidos?estado=atendidos`);
+
+    await expect(page.getByRole('heading', { name: 'Registros fallidos de la importación' })).toBeVisible();
+    await expect(page.locator('.failed-imports-status-tabs a[aria-current="page"]')).toContainText('Atendidos');
+    await expect(page.getByText('No hay registros de este tipo')).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+});
+
 test('el skeleton sigue el ancho y la estructura de los acordeones', async ({ page }) => {
     let releaseResponse;
     const responseReady = new Promise(resolve => { releaseResponse = resolve; });

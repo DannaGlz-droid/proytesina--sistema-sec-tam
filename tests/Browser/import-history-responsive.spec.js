@@ -357,14 +357,18 @@ test('el resumen presenta un estado calmado cuando no hay pendientes', async ({ 
     await expect(page.locator('[data-import-overview-filter="differences"]')).toBeDisabled();
     await expect(page.locator('#imports-overview')).toContainText('Todo al día');
     const attendedRow = page.locator('.imports-table-row').filter({ hasText: 'meses_invalidos.xlsx' });
-    await expect(attendedRow.locator('.imports-result-attended')).toHaveText('6atendidos');
+    await expect(attendedRow.locator('.imports-result-reviewed')).toHaveCount(2);
+    await expect(attendedRow.locator('.imports-result-reviewed').nth(0)).toHaveAttribute('href', '/estadisticas/importaciones/2/diferencias?estado=resueltas');
+    await expect(attendedRow.locator('.imports-result-reviewed').nth(0)).toHaveText('2diferencias revisadas');
+    await expect(attendedRow.locator('.imports-result-reviewed').nth(1)).toHaveAttribute('href', '/estadisticas/importaciones/2/registros-fallidos?estado=atendidos&tipo=importados');
+    await expect(attendedRow.locator('.imports-result-reviewed').nth(1)).toHaveText('3corregidos e importados');
+    await expect(attendedRow.locator('.imports-result-discarded')).toHaveAttribute('href', '/estadisticas/importaciones/2/registros-fallidos?estado=atendidos&tipo=descartados');
+    await expect(attendedRow.locator('.imports-result-discarded')).toHaveText('1descartado');
     await expect(attendedRow.locator('.imports-result-added')).toHaveText('3agregados');
     await expect(attendedRow.locator('.imports-result-unchanged')).toHaveText('1ya existente');
-    await expect(attendedRow.locator('.imports-result-list')).toHaveAttribute('aria-label', '6 atendidos, 3 agregados, 1 ya existente');
-    await expect(attendedRow.locator('.imports-result-attended')).toHaveAttribute(
-        'title',
-        '2 diferencias revisadas, 3 agregados, 3 corregidos e importados, 1 descartado, 1 ya existente',
-    );
+    await expect(attendedRow.locator('.imports-result-list')).toHaveAttribute('aria-label', '2 diferencias revisadas, 3 corregidos e importados, 1 descartado, 3 agregados, 1 ya existente');
+    await expect(attendedRow.locator('.imports-status')).toHaveClass(/status-with-discards/);
+    await expect(attendedRow.locator('.imports-status')).toHaveAttribute('title', /1 registro fue descartado/);
 });
 
 test('distingue los resultados pendientes de los que ya fueron atendidos', async ({ page }) => {
@@ -390,15 +394,36 @@ test('distingue los resultados pendientes de los que ya fueron atendidos', async
     const result = page.locator('.imports-result-list');
     await expect(result).toHaveAttribute(
         'aria-label',
-        '2 por corregir, 1 por revisar, 2 agregados, 1 ya existente',
+        '2 por corregir, 1 por revisar, 2 diferencias revisadas, 2 corregidos e importados, 1 descartado, 2 agregados, 1 ya existente',
     );
     await expect(result.locator('.imports-result-correction')).toHaveCount(1);
     await expect(result.locator('.imports-result-ready')).toHaveCount(0);
     await expect(result.locator('.imports-result-different')).toHaveCount(1);
+    await expect(result.locator('.imports-result-reviewed')).toHaveCount(2);
+    await expect(result.locator('.imports-result-reviewed').nth(0)).toHaveAttribute('href', '/estadisticas/importaciones/20/diferencias?estado=resueltas');
+    await expect(result.locator('.imports-result-reviewed').nth(1)).toHaveAttribute('href', '/estadisticas/importaciones/20/registros-fallidos?estado=atendidos&tipo=importados');
+    await expect(result.locator('.imports-result-discarded')).toHaveAttribute('href', '/estadisticas/importaciones/20/registros-fallidos?estado=atendidos&tipo=descartados');
     await expect(result.locator('.imports-result-added')).toHaveText('2agregados');
     await expect(result.locator('.imports-result-unchanged')).toHaveText('1ya existente');
-    await expect(result.locator('.imports-result-reviewed')).toHaveCount(0);
+    await expect(result.locator('.imports-result-attended')).toHaveCount(0);
     await expect(result.locator('.imports-result-final')).toHaveCount(0);
+});
+
+test('Diferencias revisadas abre Resueltas directamente cuando no hay fallidos', async ({ page }) => {
+    const dataset = [{
+        ...imports[1],
+        id: 21,
+        rows_failed: 0,
+        rows_changed_existing: 2,
+        pending_differences: 0,
+        resolved_differences: 2,
+        imported_failed_records: 0,
+        discarded_failed_records: 0,
+    }];
+
+    await openImportHistory(page, { width: 1440, height: 900 }, dataset);
+    await expect(page.locator('.imports-result-reviewed'))
+        .toHaveAttribute('href', '/estadisticas/importaciones/21/diferencias?estado=resueltas');
 });
 
 test('los filtros cambian su contenido y su regla con cada pestaña', async ({ page }) => {

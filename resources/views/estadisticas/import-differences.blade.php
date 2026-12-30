@@ -3,6 +3,9 @@
 @section('content')
     @php
         $usePreviousPresentation = request()->query('vista') === 'anterior';
+        $differenceViewQuery = array_filter([
+            'estado' => request()->query('estado') === 'resueltas' ? 'resueltas' : null,
+        ]);
     @endphp
     @include('components.header-admin')
     @include('components.nav-estadisticas')
@@ -23,12 +26,12 @@
             <x-slot:actions>
                 <div class="import-difference-view-switch" role="group" aria-label="Presentación de las diferencias">
                     <a
-                        href="{{ route('statistic.import-differences-view', ['importId' => $importId]) }}"
+                        href="{{ route('statistic.import-differences-view', array_merge(['importId' => $importId], $differenceViewQuery)) }}"
                         class="ui-button ui-button--secondary {{ $usePreviousPresentation ? '' : 'is-active' }}"
                         aria-current="{{ $usePreviousPresentation ? 'false' : 'page' }}"
                     >Vista actual</a>
                     <a
-                        href="{{ route('statistic.import-differences-view', ['importId' => $importId, 'vista' => 'anterior']) }}"
+                        href="{{ route('statistic.import-differences-view', array_merge(['importId' => $importId, 'vista' => 'anterior'], $differenceViewQuery)) }}"
                         class="ui-button ui-button--secondary {{ $usePreviousPresentation ? 'is-active' : '' }}"
                         aria-current="{{ $usePreviousPresentation ? 'page' : 'false' }}"
                     >Vista anterior</a>
@@ -224,6 +227,7 @@
                 try {
                     const navigation = window.performance?.getEntriesByType?.('navigation')?.[0];
                     if (navigation?.type === 'reload') return;
+                    if (new URLSearchParams(window.location.search).has('estado')) return;
 
                     const snapshot = JSON.parse(sessionStorage.getItem(snapshotKey) || 'null');
                     const validSnapshot = snapshot
@@ -290,10 +294,13 @@
     const perPageMenu = document.getElementById('per-page-import-differences-menu');
     const differencesTabs = document.querySelector('.import-differences-tabs');
     const bulkTabAction = document.getElementById('import-difference-bulk-tab-action');
-    const restoredViewState = window.importDifferencesRestoredViewState || null;
-    const restoredStatus = ['pending', 'resolved'].includes(restoredViewState?.status)
+    const restoredViewState = new URLSearchParams(window.location.search).has('estado')
+        ? null
+        : (window.importDifferencesRestoredViewState || null);
+    const requestedStatus = new URLSearchParams(window.location.search).get('estado') === 'resueltas' ? 'resolved' : null;
+    const restoredStatus = requestedStatus || (['pending', 'resolved'].includes(restoredViewState?.status)
         ? restoredViewState.status
-        : 'pending';
+        : 'pending');
     const restoredPage = Math.max(1, Number(restoredViewState?.page) || 1);
     const restoredPerPage = [4, 6, 10].includes(Number(restoredViewState?.perPage))
         ? String(restoredViewState.perPage)

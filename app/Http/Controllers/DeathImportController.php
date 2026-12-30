@@ -1230,10 +1230,22 @@ class DeathImportController extends Controller
 
             $totalPending ??= $failedRecords->total();
 
+            $attendedCounts = FailedImportRecord::query()
+                ->where('import_id', $importId)
+                ->whereIn('status', ['imported', 'discarded'])
+                ->selectRaw('status, COUNT(*) as total')
+                ->groupBy('status')
+                ->pluck('total', 'status');
+
             return response()->json([
                 'ok' => true,
                 'data' => $failedRecords,
                 'total_pending' => $totalPending,
+                'total_attended' => (int) ($attendedCounts['imported'] ?? 0) + (int) ($attendedCounts['discarded'] ?? 0),
+                'attended_counts' => [
+                    'imported' => (int) ($attendedCounts['imported'] ?? 0),
+                    'discarded' => (int) ($attendedCounts['discarded'] ?? 0),
+                ],
             ]);
         } catch (\Throwable $e) {
             Log::error("Error fetching failed records: " . $e->getMessage());
@@ -1251,7 +1263,12 @@ class DeathImportController extends Controller
         ]);
 
         try {
-            $failedRecord = FailedImportRecord::findOrFail($recordId);
+            return DB::transaction(function () use ($request, $recordId) {
+            $failedRecord = FailedImportRecord::query()->lockForUpdate()->findOrFail($recordId);
+
+            if (! in_array($failedRecord->status, ['pending', 'corrected'], true)) {
+                return response()->json(['ok' => false, 'message' => 'Este registro ya fue atendido y no puede corregirse.'], 409);
+            }
 
             $rowData = array_replace(
                 $failedRecord->original_row_data ?? [],
@@ -1320,6 +1337,7 @@ class DeathImportController extends Controller
                 'message' => 'Los cambios se guardaron correctamente.',
                 'data' => $failedRecord,
             ]);
+            });
         } catch (\Throwable $e) {
             Log::error("Error saving correction: " . $e->getMessage());
             return response()->json(['ok' => false, 'message' => 'No se pudieron guardar los cambios. Inténtalo nuevamente.'], 500);
@@ -1336,10 +1354,11 @@ class DeathImportController extends Controller
         ]);
 
         try {
-            $failedRecord = FailedImportRecord::findOrFail($recordId);
+            return DB::transaction(function () use ($request, $recordId) {
+            $failedRecord = FailedImportRecord::query()->lockForUpdate()->findOrFail($recordId);
 
-            if ($failedRecord->status === 'discarded') {
-                return response()->json(['ok' => false, 'message' => 'Este registro fue descartado y ya no puede importarse.'], 400);
+            if (! in_array($failedRecord->status, ['pending', 'corrected'], true)) {
+                return response()->json(['ok' => false, 'message' => 'Este registro ya fue atendido y no puede importarse de nuevo.'], 409);
             }
 
             $rowData = array_replace(
@@ -1471,10 +1490,11 @@ class DeathImportController extends Controller
                 $this->recordImportedDeath($death);
 
                 $failedRecord->corrected_data = $rowData;
+                $failedRecord->death_id = $death->id;
                 $failedRecord->status = 'imported';
                 $failedRecord->save();
 
-                $import = DB::table('imports')->where('id', $failedRecord->import_id)->first();
+                $import = DB::table('imports')->where('id', $failedRecord->import_id)->lockForUpdate()->first();
                 if ($import) {
                     DB::table('imports')->where('id', $failedRecord->import_id)->update([
                         'rows_imported' => $import->rows_imported + 1,
@@ -1488,6 +1508,7 @@ class DeathImportController extends Controller
                 'ok' => true,
                 'message' => 'El registro se importó correctamente.',
             ]);
+            });
         } catch (\Throwable $e) {
             Log::error('Error retrying failed record: ' . $e->getMessage(), ['exception' => $e]);
 
@@ -1739,6 +1760,7 @@ class DeathImportController extends Controller
                 $this->recordImportedDeath($death);
 
                 // Mark the failed record as imported
+                $failedRecord->death_id = $death->id;
                 $failedRecord->status = 'imported';
                 $failedRecord->save();
 
@@ -1781,23 +1803,29 @@ class DeathImportController extends Controller
     public function discardFailedRecord($recordId)
     {
         try {
-            $failedRecord = FailedImportRecord::findOrFail($recordId);
-            $failedRecord->status = 'discarded';
-            $failedRecord->save();
+            return DB::transaction(function () use ($recordId) {
+                $failedRecord = FailedImportRecord::query()->lockForUpdate()->findOrFail($recordId);
 
-            // Update import stats: decrement rows_failed
-            $import = DB::table('imports')->where('id', $failedRecord->import_id)->first();
-            if ($import) {
-                DB::table('imports')->where('id', $failedRecord->import_id)->update([
-                    'rows_failed' => max(0, $import->rows_failed - 1),
-                    'updated_at' => now(),
+                if (! in_array($failedRecord->status, ['pending', 'corrected'], true)) {
+                    return response()->json(['ok' => false, 'message' => 'Este registro ya fue atendido y no puede descartarse.'], 409);
+                }
+
+                $failedRecord->status = 'discarded';
+                $failedRecord->save();
+
+                $import = DB::table('imports')->where('id', $failedRecord->import_id)->lockForUpdate()->first();
+                if ($import) {
+                    DB::table('imports')->where('id', $failedRecord->import_id)->update([
+                        'rows_failed' => max(0, $import->rows_failed - 1),
+                        'updated_at' => now(),
+                    ]);
+                }
+
+                return response()->json([
+                    'ok' => true,
+                    'message' => 'El registro se descartó.',
                 ]);
-            }
-
-            return response()->json([
-                'ok' => true,
-                'message' => 'El registro se descartó.',
-            ]);
+            });
         } catch (\Throwable $e) {
             Log::error("Error discarding failed record: " . $e->getMessage());
             return response()->json(['ok' => false, 'message' => 'No se pudo descartar el registro. Inténtalo nuevamente.'], 500);

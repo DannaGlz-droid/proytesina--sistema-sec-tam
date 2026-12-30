@@ -87,23 +87,8 @@ Route::middleware('auth')->group(function () {
         Route::get('estadisticas/historial-importaciones', function () {
             return view('estadisticas.import-history');
         })->name('statistic.import-history-view');
-        Route::get('estadisticas/importaciones/{importId}/registros-fallidos', function ($importId) {
-            $municipalities = \App\Models\Municipality::all();
-            $districts = \App\Models\District::statisticsCatalog();
-            $locations = \App\Models\DeathLocation::all();
-            $causes = \App\Models\DeathCause::allowedCatalog();
-            $import = \Illuminate\Support\Facades\DB::table('imports')->find($importId);
-            $importFileName = $import->original_name ?? 'Importación #' . $importId;
-            return view('estadisticas.failed-imports', [
-                'importId' => $importId,
-                'importFileName' => $importFileName,
-                'municipalities' => $municipalities,
-                'districts' => $districts,
-                'jurisdictions' => $districts,
-                'locations' => $locations,
-                'causes' => $causes,
-            ]);
-        })->name('statistic.failed-imports-view');
+        Route::get('estadisticas/importaciones/{importId}/registros-fallidos', [App\Http\Controllers\ImportAttendedController::class, 'index'])
+            ->name('statistic.failed-imports-view');
         Route::get('estadisticas/importaciones/{importId}/diferencias', [App\Http\Controllers\ImportDifferenceController::class, 'index'])
             ->name('statistic.import-differences-view');
         Route::get('api/estadisticas/historial-importaciones', [App\Http\Controllers\DeathImportController::class, 'getImportHistory'])->name('statistic.import-history');

@@ -508,6 +508,9 @@ class ImportDifferenceController extends Controller
 
     public function reopen(Request $request, int $differenceId)
     {
+        // TODO UX: si se permite revisar una decisión antigua, mostrar antes los valores
+        // que se restaurarán y pedir confirmación. Mantener el bloqueo cuando la defunción
+        // haya cambiado después; en ese caso debe revisarse manualmente.
         try {
             $result = DB::transaction(function () use ($differenceId, $request) {
                 $difference = ImportDifference::query()

@@ -45,7 +45,7 @@ it('renders failed import catalogs with presentation labels', function (): void 
         ->toContain('const locationsData =')
         ->toContain('const causesData =')
         ->toContain('display_name')
-        ->toContain('function removeRecordCardAndUpdateList(card)')
+        ->toContain('function removeRecordCardAndUpdateList(card, attendedKind)')
         ->toContain('function fillFailedRecordPageGap(recordsList)')
         ->toContain('renderRecords(missingRecords, { append: true })')
         ->toContain("recordsList?.querySelectorAll('.record-card').length")
@@ -389,6 +389,7 @@ it('preserves a saved correction and imports it through the failed-record workfl
 
     expect($record->fresh()->status)->toBe('imported');
     $death = Death::where('gov_folio', '333333337')->firstOrFail();
+    expect($record->fresh()->death_id)->toBe($death->id);
     expect($death->name)->toBe('Lucía María')
         ->and($death->first_last_name)->toBe('Ortiz')
         ->and($death->second_last_name)->toBe('Navarro')
@@ -412,5 +413,105 @@ it('preserves a saved correction and imports it through the failed-record workfl
         ->getJson(route('statistic.failed-records', ['importId' => $importId]))
         ->assertOk()
         ->assertJsonPath('data.total', 0)
+        ->assertJsonPath('total_pending', 0)
+        ->assertJsonPath('total_attended', 1)
         ->assertJsonCount(0, 'data.data');
+
+    $this->actingAs($administrator)
+        ->postJson(route('statistic.retry-failed', ['recordId' => $record->id]))
+        ->assertConflict()
+        ->assertJsonPath('ok', false);
+
+    $this->assertDatabaseHas('imports', [
+        'id' => $importId,
+        'rows_imported' => 1,
+        'rows_failed' => 0,
+    ]);
+    expect(Death::where('gov_folio', '333333337')->count())->toBe(1);
 });
+
+it('discards a failed record only once and keeps import totals unchanged on repeated requests', function (string $initialStatus): void {
+    $administrator = User::factory()->create([
+        'role_id' => Role::create(['name' => 'Administrador'])->id,
+    ]);
+    $importId = DB::table('imports')->insertGetId([
+        'user_id' => $administrator->id,
+        'original_name' => 'Descartes.xlsx',
+        'status' => 'completed',
+        'rows_total' => 2,
+        'rows_imported' => 0,
+        'rows_failed' => 2,
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+    $record = FailedImportRecord::create([
+        'import_id' => $importId,
+        'original_row_data' => ['folio' => 'ABC123XYZ'],
+        'error_message' => 'Folio inválido.',
+        'status' => $initialStatus,
+    ]);
+
+    $this->actingAs($administrator)
+        ->postJson(route('statistic.discard-failed', ['recordId' => $record->id]))
+        ->assertOk()
+        ->assertJsonPath('ok', true);
+
+    $this->actingAs($administrator)
+        ->postJson(route('statistic.discard-failed', ['recordId' => $record->id]))
+        ->assertConflict()
+        ->assertJsonPath('ok', false);
+
+    expect($record->fresh()->status)->toBe('discarded');
+    $this->assertDatabaseHas('imports', [
+        'id' => $importId,
+        'rows_imported' => 0,
+        'rows_failed' => 1,
+    ]);
+})->with(['pending', 'corrected']);
+
+it('rejects correction, retry and discard for attended failed records', function (string $status): void {
+    $administrator = User::factory()->create([
+        'role_id' => Role::create(['name' => 'Administrador'])->id,
+    ]);
+    $importId = DB::table('imports')->insertGetId([
+        'user_id' => $administrator->id,
+        'original_name' => 'Atendidos.xlsx',
+        'status' => 'completed',
+        'rows_total' => 1,
+        'rows_imported' => $status === 'imported' ? 1 : 0,
+        'rows_failed' => 0,
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+    $record = FailedImportRecord::create([
+        'import_id' => $importId,
+        'original_row_data' => ['folio' => 'ABC123XYZ'],
+        'error_message' => 'Folio inválido.',
+        'status' => $status,
+    ]);
+
+    $this->actingAs($administrator)
+        ->postJson(route('statistic.save-correction', ['recordId' => $record->id]), [
+            'corrected_data' => ['folio' => '123456789'],
+        ])
+        ->assertConflict()
+        ->assertJsonPath('ok', false);
+
+    $this->actingAs($administrator)
+        ->postJson(route('statistic.retry-failed', ['recordId' => $record->id]))
+        ->assertConflict()
+        ->assertJsonPath('ok', false);
+
+    $this->actingAs($administrator)
+        ->postJson(route('statistic.discard-failed', ['recordId' => $record->id]))
+        ->assertConflict()
+        ->assertJsonPath('ok', false);
+
+    expect($record->fresh()->status)->toBe($status)
+        ->and($record->fresh()->corrected_data)->toBeNull();
+    $this->assertDatabaseHas('imports', [
+        'id' => $importId,
+        'rows_imported' => $status === 'imported' ? 1 : 0,
+        'rows_failed' => 0,
+    ]);
+})->with(['imported', 'discarded']);
